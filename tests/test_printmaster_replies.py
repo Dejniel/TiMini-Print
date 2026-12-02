@@ -6,9 +6,14 @@ from dataclasses import replace
 import pytest
 
 from tests.runtime_helpers import prepare_and_send
+from timiniprint import reporting
 from timiniprint.devices import PrinterCatalog
 from timiniprint.devices.profiles import LevelProfile, ModeLevelProfile, SpeedProfile
 from timiniprint.printing import PrinterNotReadyError
+from timiniprint.printing.runtime.base import PreparedPrinter
+from timiniprint.printing.runtime.phomemo_esc import PhomemoEscRuntimeController
+from timiniprint.printing.runtime.session import RuntimeConnectionSession
+from timiniprint.printing.send import send_prepared_job
 from timiniprint.protocol import PrinterProtocol, PrinterStatusCode, ProtocolJob, ProtocolStep
 from timiniprint.protocol.families.phomemo_esc.replies import PrintMasterReplyDecoder
 from timiniprint.raster import PixelFormat, RasterBuffer, RasterSet
@@ -35,8 +40,9 @@ def test_all_reply_lengths_preserve_boundaries_and_arbitrary_fragments(prefix):
 
 
 class _ObservedConnection:
-    def __init__(self, frames):
+    def __init__(self, frames, *, can_wait=True):
         self.frames = frames
+        self.can_wait = can_wait
         self.controller = None
         self.waits = []
         self.sent = []
@@ -51,7 +57,7 @@ class _ObservedConnection:
         pass
 
     def can_wait_for_reply(self):
-        return True
+        return self.can_wait
 
     async def send(self, job):
         await self.send_standard_payload(job.payload)
@@ -91,6 +97,106 @@ def test_early_status_applies_to_both_send_paths(steps, frames, reason):
             await prepare_and_send(device, connection, job)
         assert connection.sent == [b"raster"]
         assert connection.waits == []  # The early result was retained.
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("steps", [False, True])
+@pytest.mark.parametrize("wait_for_completion", [False, True])
+@pytest.mark.parametrize("can_wait", [False, True])
+@pytest.mark.parametrize("fault,reason", [
+    (bytes.fromhex("03a9"), PrinterStatusCode.OVERHEATED),
+    (bytes.fromhex("0599"), PrinterStatusCode.COVER_OPEN),
+    (bytes.fromhex("0688"), PrinterStatusCode.PAPER_OUT),
+    (bytes.fromhex("0bb8"), PrinterStatusCode.NOT_READY),
+])
+def test_completion_cannot_hide_active_job_fault(steps, wait_for_completion, can_wait, fault, reason):
+    async def run():
+        connection = _ObservedConnection([bytes.fromhex("0f0c") + fault + bytes.fromhex("0f0c03a9")],
+                                         can_wait=can_wait)
+        job = ProtocolJob(payload=b"raster", wait_for_completion=wait_for_completion,
+                          steps=(ProtocolStep.send("raster", b"raster"),) if steps else ())
+        with pytest.raises(PrinterNotReadyError) as caught:
+            await prepare_and_send(PrinterCatalog.load().device_from_model("printmaster_m110"),
+                                   connection, job)
+        assert caught.value.reasons == (reason,)
+        assert connection.sent == [b"raster"]
+        assert connection.waits == []
+    asyncio.run(run())
+
+
+def test_active_job_fault_is_cleared_before_next_job():
+    async def run():
+        device = PrinterCatalog.load().device_from_model("printmaster_m120")
+        controller = PhomemoEscRuntimeController()
+        prepared = PreparedPrinter(device, controller)
+        connection = _ObservedConnection([bytes.fromhex("0688")])
+        connection.controller = controller
+        job = ProtocolJob(payload=b"raster", wait_for_completion=True)
+        with pytest.raises(PrinterNotReadyError):
+            await send_prepared_job(prepared, connection, job)
+        connection.frames = [bytes.fromhex("0f0c")]
+        await send_prepared_job(prepared, connection, job)
+        assert connection.sent == [b"raster", b"raster"]
+    asyncio.run(run())
+
+
+def test_fault_after_completion_wait_still_fails_the_job():
+    async def run():
+        controller = PhomemoEscRuntimeController()
+        session = RuntimeConnectionSession(_ObservedConnection([]), reporter=reporting.DUMMY_REPORTER)
+        with pytest.raises(PrinterNotReadyError) as caught:
+            async with controller.job_scope(session, ProtocolJob(payload=b"raster", wait_for_completion=True), timeout=1):
+                controller.handle_notification(session, bytes.fromhex("0f0c"))
+                await controller.wait_for_completion(session, timeout=1)
+                controller.handle_notification(session, bytes.fromhex("0688"))
+        assert caught.value.reasons == (PrinterStatusCode.PAPER_OUT,)
+    asyncio.run(run())
+
+
+def test_stale_fault_and_its_partial_frame_do_not_poison_next_job():
+    async def run():
+        device = PrinterCatalog.load().device_from_model("printmaster_m110")
+        controller = PhomemoEscRuntimeController()
+        connection = _ObservedConnection([bytes.fromhex("880f0c")])
+        connection.controller = controller
+        # An idle fault is not part of the next job, including a split older frame.
+        controller.handle_notification(connection, bytes.fromhex("068806"))
+        await send_prepared_job(PreparedPrinter(device, controller), connection,
+                                ProtocolJob(payload=b"raster", wait_for_completion=True))
+        assert connection.waits == []
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("failure", [RuntimeError("send failed"), asyncio.CancelledError()])
+def test_send_failure_is_not_replaced_by_observed_printer_fault(failure):
+    async def run():
+        controller = PhomemoEscRuntimeController()
+        connection = _ObservedConnection([])
+        session = RuntimeConnectionSession(connection, reporter=reporting.DUMMY_REPORTER)
+        with pytest.raises(type(failure)) as caught:
+            async with controller.job_scope(session, ProtocolJob(payload=b"raster"), timeout=1):
+                controller.handle_notification(session, bytes.fromhex("0688"))
+                raise failure
+        assert caught.value is failure
+        async with controller.job_scope(session, ProtocolJob(payload=b"next"), timeout=1):
+            pass
+    asyncio.run(run())
+
+
+@pytest.mark.parametrize("completed", [False, True])
+@pytest.mark.parametrize("wait_for_completion", [False, True])
+def test_connection_stop_prevents_active_job_success(completed, wait_for_completion):
+    async def run():
+        controller = PhomemoEscRuntimeController()
+        session = RuntimeConnectionSession(_ObservedConnection([]), reporter=reporting.DUMMY_REPORTER)
+        with pytest.raises(RuntimeError, match="connection closed"):
+            async with controller.job_scope(
+                session, ProtocolJob(payload=b"raster", wait_for_completion=wait_for_completion), timeout=1,
+            ):
+                if completed:
+                    controller.handle_notification(session, bytes.fromhex("0f0c"))
+                await controller.stop(session)
+                await controller.wait_for_completion(session, timeout=1)
     asyncio.run(run())
 
 

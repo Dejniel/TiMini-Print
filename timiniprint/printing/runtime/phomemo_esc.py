@@ -27,12 +27,17 @@ class _Completion:
 
 
 class PhomemoEscRuntimeController(RuntimeController):
-    """Print Master status lifecycle, shared by raw and compressed recipes."""
+    """Retain Print Master faults through sending and passive completion.
+
+    A completion reply cannot override a fault received during the same job.
+    Faults are cleared when the job scope ends, not when a completion arrives.
+    """
 
     def __init__(self) -> None:
         self._decoder = PrintMasterReplyDecoder()
         self._lock = threading.RLock()
         self._completion: _Completion | None = None
+        self._job_fault: Exception | None = None
         self._active = False
         self._ignore_pending_frame = False
 
@@ -44,6 +49,7 @@ class PhomemoEscRuntimeController(RuntimeController):
             if self._active:
                 raise RuntimeError("Print Master already has an active print job")
             self._active = True
+            self._job_fault = None
             self._completion = _Completion() if job.wait_for_completion and session.can_wait_for_reply() else None
             # Finish decoding an older reply, but it cannot finish this job.
             self._ignore_pending_frame = self._decoder.has_pending_frame
@@ -51,8 +57,13 @@ class PhomemoEscRuntimeController(RuntimeController):
             yield
         finally:
             with self._lock:
+                fault = self._job_fault
                 self._completion = None
+                self._job_fault = None
                 self._active = False
+        # Check only on successful exit, without replacing send errors or cancellation.
+        if fault is not None:
+            raise fault
 
     def handle_notification(self, session: RuntimeSessionApi, payload: bytes) -> None:
         with self._lock:
@@ -77,14 +88,18 @@ class PhomemoEscRuntimeController(RuntimeController):
         if fault is not None:
             reason, detail = fault
             error = PrinterNotReadyError(f"Print Master reported {detail}", reason)
+            if self._active and self._job_fault is None:
+                self._job_fault = error
         session.report_debug(f"Print Master status: {frame.hex()} " + (str(error) if error else "complete"))
         completion = self._completion
-        if completion is not None and not completion.finished:
+        if completion is not None and (not completion.finished or error is not None):
             completion.error = error
             completion.finished = True
 
     async def wait_for_completion(self, session: RuntimeSessionApi, *, timeout: float) -> None:
         with self._lock:
+            if self._job_fault is not None:
+                raise self._job_fault
             completion = self._completion
         if completion is None:
             session.report_warning(
@@ -109,6 +124,8 @@ class PhomemoEscRuntimeController(RuntimeController):
             if not observed and reply:
                 self.handle_notification(session, reply)
         with self._lock:
+            if self._job_fault is not None:
+                raise self._job_fault
             if not completion.finished:
                 raise RuntimeError("Print Master page completion timed out")
             if completion.error is not None:
@@ -120,8 +137,10 @@ class PhomemoEscRuntimeController(RuntimeController):
 
     async def stop(self, session: RuntimeSessionApi) -> None:
         with self._lock:
-            if self._completion is not None and not self._completion.finished:
-                self._completion.error = RuntimeError("Print Master connection closed before completion")
+            if self._active and self._job_fault is None:
+                self._job_fault = RuntimeError("Print Master connection closed before completion")
+            if self._completion is not None:
+                self._completion.error = self._job_fault
                 self._completion.finished = True
             self._completion = None
             self._active = False

@@ -6,9 +6,10 @@ from tests.runtime_helpers import prepare_and_send
 import unittest
 
 from timiniprint.devices import PrinterCatalog
+from timiniprint.printing import PrinterNotReadyError
 from timiniprint.printing.runtime.factory import runtime_controller_for_device
 from timiniprint.printing.runtime.phomemo_esc import PhomemoEscRuntimeController
-from timiniprint.protocol import ProtocolJob, ProtocolStep
+from timiniprint.protocol import PrinterStatusCode, ProtocolJob, ProtocolStep
 
 
 class _ReplyConnection:
@@ -73,6 +74,19 @@ class PhomemoEscRuntimeTests(unittest.IsolatedAsyncioTestCase):
 
         self.assertEqual(connection.standard_payloads, [b"raster"])
         self.assertEqual(connection.wait_labels, ["Print Master completion"])
+
+    async def test_unobserved_completion_batch_cannot_hide_a_fault(self) -> None:
+        for steps in (False, True):
+            with self.subTest(steps=steps):
+                connection = _ReplyConnection([bytes.fromhex("1a0f0c1a06881a0f0c")])
+                job = ProtocolJob(
+                    payload=b"raster", wait_for_completion=True,
+                    steps=(ProtocolStep.send("raster", b"raster"),) if steps else (),
+                )
+                with self.assertRaises(PrinterNotReadyError) as caught:
+                    await prepare_and_send(self.device, connection, job, timeout=0.1)
+                self.assertEqual(caught.exception.reasons, (PrinterStatusCode.PAPER_OUT,))
+                self.assertEqual(connection.wait_labels, ["Print Master completion"])
 
 
 if __name__ == "__main__":
