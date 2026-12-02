@@ -51,7 +51,10 @@ class PrintSettings:
     For file printing, ``text_mode=None`` derives text/image treatment from the
     source; a bool overrides it. ``blackening`` is a user level 1..5, not wire density.
     ``feed_padding`` retains recipe-specific units; it is not a millimetre gap.
-    ``page_gap_mm`` controls spacing between PDF pages where the recipe uses it.
+    ``page_gap_mm`` appends white travel rows between selected PDF pages on
+    variable-height paper, after fitting and image preprocessing. It is inactive
+    for presets with a fixed render or raster height; their page boundaries
+    come from the paper recipe. It never shrinks content to make room for a gap.
 
     ``image_mode=None`` prefers grayscale when supported, otherwise Atkinson.
     ``available_image_modes()`` returns selectable modes, preferred first, for

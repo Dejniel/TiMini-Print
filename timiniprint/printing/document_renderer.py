@@ -1,7 +1,7 @@
 from __future__ import annotations
 
 from contextlib import contextmanager
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from io import BytesIO
 from typing import Callable, Iterator, Optional
 
@@ -20,7 +20,7 @@ from ..rendering.converters.text import TextConverter
 from ..rendering.errors import DocumentReadError
 from ..rendering.formats import document_kind, mm_to_px
 from ..rendering.renderer import PrintImageRenderer
-from .paper import ResolvedPaper, _PreviewCanvas, _plan_paper_layout, resolve_paper
+from .paper import ResolvedPaper, _PreviewCanvas, _pad_raster_buffer, _plan_paper_layout, resolve_paper
 from .settings import ImageMode, PrintSettings, resolve_gray_preprocessing
 
 TextFontResolver = Callable[[Optional[str]], Optional[str]]
@@ -88,6 +88,28 @@ class RenderedPage:
     dither_mode: DitherMode = DitherMode.NONE
     gamma_handle: bool = False
     gamma_value: float | None = None
+
+
+@dataclass(frozen=True)
+class _PageGap:
+    """PDF travel rows applied after content fitting and preprocessing."""
+
+    rows: int = 0
+
+    def apply_to_image(self, image: Image.Image) -> Image.Image:
+        if not self.rows:
+            return image
+        return ImageOps.expand(
+            image, border=(0, 0, 0, self.rows), fill=_white_for_mode(image.mode),
+        )
+
+    def apply_to_raster_set(self, raster_set: RasterSet) -> RasterSet:
+        if not self.rows:
+            return raster_set
+        return RasterSet(rasters={
+            pixel_format: _pad_raster_buffer(raster, 0, 0, 0, self.rows)
+            for pixel_format, raster in raster_set.rasters.items()
+        })
 
 
 class DocumentRenderer:
@@ -170,7 +192,7 @@ class DocumentRenderer:
         Omission retains offline catalog behavior. This performs no printer I/O
         and does not change settings or the selected paper preset.
         """
-        vendor_page, preview_canvas = self._open_vendor_page(plan, page, device, settings)
+        vendor_page, preview_canvas, gap = self._open_vendor_page(plan, page, device, settings)
         pipeline, dither_mode, gamma_handle, gamma_value = self._render_options(
             vendor_page,
             device,
@@ -184,6 +206,7 @@ class DocumentRenderer:
             gamma_handle=gamma_handle,
             gamma_value=gamma_value,
         )
+        preview = gap.apply_to_image(preview)
         raster_width, raster_height = preview.size
         if preview.size != (preview_canvas.width, preview_canvas.height):
             canvas = Image.new(preview.mode, (preview_canvas.width, preview_canvas.height), _white_for_mode(preview.mode))
@@ -264,22 +287,23 @@ class DocumentRenderer:
         settings: PrintSettings,
         runtime_capabilities: RuntimePrintCapabilities | None = None,
     ) -> RenderedPage:
-        vendor_page, _preview_canvas = self._open_vendor_page(plan, page, device, settings)
+        vendor_page, _preview_canvas, gap = self._open_vendor_page(plan, page, device, settings)
         pipeline, dither_mode, gamma_handle, gamma_value = self._render_options(
             vendor_page,
             device,
             settings,
             runtime_capabilities=runtime_capabilities,
         )
+        raster_set = self.image_renderer.raster_set(
+            vendor_page.image,
+            (pipeline.default_format,),
+            dither_mode=dither_mode,
+            gamma_handle=gamma_handle,
+            gamma_value=gamma_value,
+        )
         return RenderedPage(
-            source_page=vendor_page,
-            raster_set=self.image_renderer.raster_set(
-                vendor_page.image,
-                (pipeline.default_format,),
-                dither_mode=dither_mode,
-                gamma_handle=gamma_handle,
-                gamma_value=gamma_value,
-            ),
+            source_page=replace(vendor_page, image=gap.apply_to_image(vendor_page.image)),
+            raster_set=gap.apply_to_raster_set(raster_set),
             image_pipeline=pipeline,
             is_text=settings.text_mode if settings.text_mode is not None else vendor_page.is_text,
             dither_mode=dither_mode,
@@ -293,12 +317,18 @@ class DocumentRenderer:
         page: DocumentPage,
         device: PrinterDevice,
         settings: PrintSettings,
-    ) -> tuple[Page, _PreviewCanvas]:
+    ) -> tuple[Page, _PreviewCanvas, _PageGap]:
         paper = resolve_paper(device, settings)
         with self._reading_document(plan.kind), self._open_source(plan.document, plan.kind, device, settings) as source:
             if page.index < 0 or page.index >= source.page_count:
                 raise IndexError(f"Document page out of range: {page.number}")
-            return self._apply_paper_layout(source.page(page.index), paper)
+            vendor_page, preview_canvas = self._apply_paper_layout(source.page(page.index), paper)
+            gap = _PageGap()
+            if (plan.kind == "pdf" and page.index < source.page_count - 1
+                    and paper.render_height_px is None and paper.raster_height_px is None):
+                gap = _PageGap(max(0, mm_to_px(settings.page_gap_mm, device.profile.dev_dpi)))
+                preview_canvas = replace(preview_canvas, height=preview_canvas.height + gap.rows)
+            return vendor_page, preview_canvas, gap
 
     def _apply_paper_layout(self, page: Page, paper: ResolvedPaper) -> tuple[Page, _PreviewCanvas]:
         image = page.image
@@ -378,7 +408,6 @@ class DocumentRenderer:
         if kind == "pdf":
             return PdfConverter(
                 page_selection=settings.pdf_pages,
-                page_gap_px=mm_to_px(settings.page_gap_mm, device.profile.dev_dpi),
                 trim_side_margins=settings.trim_side_margins,
                 trim_top_bottom_margins=settings.trim_top_bottom_margins,
                 pdf_renderer=self.pdf_renderer,
