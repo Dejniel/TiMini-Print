@@ -32,13 +32,13 @@ def _raster(width, height=2):
     return RasterSet.from_single(RasterBuffer(pixels, width, PixelFormat.BW1))
 
 
-def _expected(width, height, left, content_width):
+def _expected(width, height, left, content_width, *, top=4):
     row_bytes = (width + 7) // 8
-    rows = bytearray(row_bytes * (height + 4))
-    rows[4 * row_bytes + left // 8] |= 1 << (7 - left % 8)
+    rows = bytearray(row_bytes * (height + top))
+    rows[top * row_bytes + left // 8] |= 1 << (7 - left % 8)
     last = left + content_width - 1
-    rows[(height + 3) * row_bytes + last // 8] |= 1 << (7 - last % 8)
-    return bytes.fromhex("1d763000") + row_bytes.to_bytes(2, "little") + (height + 4).to_bytes(2, "little") + rows
+    rows[(height + top - 1) * row_bytes + last // 8] |= 1 << (7 - last % 8)
+    return bytes.fromhex("1d763000") + row_bytes.to_bytes(2, "little") + (height + top).to_bytes(2, "little") + rows
 
 
 class PhomemoCompactTests(unittest.TestCase):
@@ -120,14 +120,25 @@ class PhomemoCompactTests(unittest.TestCase):
                                      + bytes.fromhex("1f1137") + bytes([coefficient]))
 
     def test_page_boundaries_keep_one_setup_and_correct_feeds(self):
-        for key in _PROFILES:
+        for key, (maximum, dpi, extra) in _PROFILES.items():
             protocol = PrinterProtocol(self.catalog.device_from_profile(key))
             for flow in PageFlow:
-                for page in (1, 2, 3):
-                    job = protocol.build_job(_raster(8), is_text=False, page_index=page, page_count=3, page_flow=flow)
-                    self.assertEqual(job.payload.count(bytes.fromhex("1b40")), int(page == 1))
-                    self.assertEqual(job.payload.count(_FEED), 2 if page == 3 else int(flow is PageFlow.PAGED))
-                    self.assertIsNotNone(job.steps[0].completion_delay_sec)
+                for mode in protocol.supported_paper_modes():
+                    for page in (1, 2, 3):
+                        with self.subTest(profile=key, flow=flow, mode=mode, page=page):
+                            job = protocol.build_job(
+                                _raster(17), is_text=False, paper_mode=mode,
+                                page_index=page, page_count=3, page_flow=flow,
+                            )
+                            top = 4 if flow is PageFlow.PAGED or page == 1 else 0
+                            left = maximum + extra - 17 if extra and mode is PaperMode.TAG else 0
+                            feeds = 2 if page == 3 else int(flow is PageFlow.PAGED)
+                            expected = (_SETUP if page == 1 else b"")
+                            expected += _expected(17 + left, 2, left, 17, top=top) + _FEED * feeds
+                            self.assertEqual(job.payload, expected)
+                            self.assertEqual(job.steps[0].data, expected)
+                            pitch = 0.125 if dpi == 203 else 0.0847
+                            self.assertAlmostEqual(job.steps[0].completion_delay_sec, (2 + top) * pitch * 0.110)
 
     def test_render_to_wire_does_not_double_apply_alignment(self):
         for key, (width, _, extra) in _PROFILES.items():

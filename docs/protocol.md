@@ -624,7 +624,9 @@ Print Master recipes have their own reply format and do not use Phomemo startup.
 
 Phomemo M02/T02 accept up to 384 content dots; M02S/M02 Pro accept up to
 576 at 300 dpi. Pass the content raster without the four blank top rows:
-the encoder adds them. M02S/M02 Pro label rolls are first padded on the left
+the encoder adds them once per physical page, not per continuous render chunk.
+The local completion delay uses the transmitted raster height, including these rows;
+it is an estimate, not a printer acknowledgement. M02S/M02 Pro label rolls are padded on the left
 to their respective wire widths of 588/583 dots.
 Partial bytes are zero-filled without resizing or reversing the image.
 

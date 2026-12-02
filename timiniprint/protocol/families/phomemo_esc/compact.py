@@ -34,13 +34,12 @@ class PhomemoCompactRecipe:
     def build_job(self, request: PrintJobRequest) -> PhomemoPageStep:
         raster = request.require_raster(PixelFormat.BW1)
         raster.validate()
-        input_height = raster.height
         if raster.width > self.content_width:
             raise ValueError(f"Phomemo content width must not exceed {self.content_width}px")
         paper_mode = request.paper_mode or self.paper_modes[0]
         if paper_mode not in self.paper_modes:
             raise ValueError(f"Unsupported Phomemo paper mode: {paper_mode.value}")
-        raster = self._place_raster(raster, paper_mode)
+        raster = self._place_raster(raster, paper_mode, request)
 
         paginated = paper_mode in self.paginated_modes
         payload = bytearray()
@@ -62,15 +61,20 @@ class PhomemoCompactRecipe:
         return PhomemoPageStep(
             label="Phomemo page", data=bytes(payload), paper_mode=paper_mode,
             paginated=paginated, wait_for_result=paginated or request.is_last_page,
-            completion_delay_sec=(input_height * self.completion_pitch_mm * 0.110
+            completion_delay_sec=(raster.height * self.completion_pitch_mm * 0.110
                                   if self.completion_pitch_mm is not None and not paginated else None),
         )
 
     def _media_command(self, paper_mode: PaperMode, request: PrintJobRequest) -> bytes:
         return _MEDIA + bytes([_PAPER_MEDIA[paper_mode]])
 
-    def _place_raster(self, raster: RasterBuffer, paper_mode: PaperMode) -> RasterBuffer:
+    def _place_raster(
+        self, raster: RasterBuffer, paper_mode: PaperMode, request: PrintJobRequest,
+    ) -> RasterBuffer:
         left_padding = 0
         if paper_mode is PaperMode.TAG and self.label_extra_width:
             left_padding = self.content_width + self.label_extra_width - raster.width
-        return pad_raster(raster, left=left_padding, top=self.top_padding)
+        return pad_raster(
+            raster, left=left_padding,
+            top=self.top_padding if request.starts_media_page else 0,
+        )
