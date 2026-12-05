@@ -54,6 +54,16 @@ def test_a_known_negative_density_capability_hides_only_that_control(catalog):
     assert negative.image_modes == normal.image_modes
 
 
+def test_bw1_only_profile_excludes_grayscale_and_defaults_to_atkinson(catalog):
+    device = catalog.device_from_model("instaprint_v5x")
+    options = describe_print_options(device)
+    assert ImageMode.GRAYSCALE not in options.image_modes
+    assert options.image_mode is ImageMode.ATKINSON
+    assert PrintSettings().resolve_image_pipeline(device).formats == (
+        device.image_pipeline.default_format,
+    )
+
+
 def test_invalid_paper_is_not_silently_replaced_with_the_default(catalog):
     device = catalog.device_from_profile("v5x")
     with pytest.raises(ValueError):

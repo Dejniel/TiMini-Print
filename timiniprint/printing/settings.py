@@ -116,6 +116,8 @@ class PrintSettings:
             paper_preset_key=self.paper_preset_key, runtime_capabilities=runtime_capabilities,
         )
         if self.image_encoding_override is None:
+            if not any(fmt is not PixelFormat.BW1 for fmt in device.image_pipeline.formats):
+                return tuple(fmt for fmt in formats if fmt is PixelFormat.BW1)
             return formats
         # Validate the codec once; filter only incompatible format/codec pairs.
         encoding = protocol.resolve_image_pipeline(
