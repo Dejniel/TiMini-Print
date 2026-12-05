@@ -44,14 +44,17 @@ class _SuccessSocket:
 class _ClassicAdapter:
     def __init__(self, fail: bool) -> None:
         self._fail = fail
+        self.pairing_hints = []
 
     def ensure_paired(self, _address: str, _pairing_hint=None) -> None:
+        self.pairing_hints.append(("ensure_paired", _pairing_hint))
         return None
 
     def resolve_rfcomm_channels(self, _address: str):
         return []
 
     def create_socket(self, _pairing_hint=None, ble_profile=None, reporter=None, ble_mtu_request=None):
+        self.pairing_hints.append(("create_socket", _pairing_hint))
         _ = ble_profile
         _ = reporter
         _ = ble_mtu_request
@@ -64,14 +67,17 @@ class _BleAdapter:
     def __init__(self, fail: bool) -> None:
         self._fail = fail
         self.socket = _SuccessSocket()
+        self.pairing_hints = []
 
     def ensure_paired(self, _address: str, _pairing_hint=None) -> None:
+        self.pairing_hints.append(("ensure_paired", _pairing_hint))
         return None
 
     def resolve_rfcomm_channels(self, _address: str):
         return [1]
 
     def create_socket(self, _pairing_hint=None, ble_profile=None, reporter=None, ble_mtu_request=None):
+        self.pairing_hints.append(("create_socket", _pairing_hint))
         _ = ble_profile
         _ = reporter
         _ = ble_mtu_request
@@ -191,6 +197,37 @@ class BackendBleFallbackTests(unittest.TestCase):
     def test_resolve_rfcomm_channels_prefers_explicit_adapter_channels(self) -> None:
         adapter = _ExplicitChannelsAdapter()
         self.assertEqual(_resolve_rfcomm_channels(adapter, "AA:BB:CC:DD:EE:01"), [7, 3])
+
+    def test_connect_attempts_does_not_leak_classic_pairing_hint_to_ble_fallback(self) -> None:
+        backend = SppBackend(reporter=reporting.DUMMY_REPORTER)
+        classic_device = DeviceInfo(
+            name="X6H",
+            address="AA:BB:CC:DD:EE:FF",
+            paired=False,
+            transport=DeviceTransport.CLASSIC,
+        )
+        ble_device = DeviceInfo(
+            name="X6H",
+            address="AA:BB:CC:DD:EE:FF",
+            paired=None,
+            transport=DeviceTransport.BLE,
+        )
+        classic_adapter = _ClassicAdapter(fail=True)
+        ble_adapter = _BleAdapter(fail=False)
+
+        def _adapter_for(transport: DeviceTransport):
+            if transport == DeviceTransport.CLASSIC:
+                return classic_adapter
+            return ble_adapter
+
+        with patch(
+            "timiniprint.transport.bluetooth.backend._select_adapter",
+            side_effect=_adapter_for,
+        ):
+            backend._connect_attempts_blocking([classic_device, ble_device], pairing_hint=True)
+
+        self.assertEqual(classic_adapter.pairing_hints, [("ensure_paired", True), ("create_socket", True)])
+        self.assertEqual(ble_adapter.pairing_hints, [("ensure_paired", False), ("create_socket", False)])
 
 
 if __name__ == "__main__":

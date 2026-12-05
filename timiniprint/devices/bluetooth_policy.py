@@ -86,16 +86,16 @@ def bluetooth_connection_plan(device: PrinterDevice) -> BluetoothConnectionPlan:
     if target.ble_candidate is not None:
         endpoints = ((*endpoints, target.ble_candidate) if device.profile.use_spp
                      else (target.ble_candidate, *endpoints))
-    pairing_hint = target.paired is False
     attempts = tuple(
         BluetoothConnectionAttempt(
             endpoint=endpoint,
-            pairing_hint=pairing_hint,
+            pairing_hint=endpoint.paired is False,
             index=index,
             total=len(endpoints),
         )
         for index, endpoint in enumerate(endpoints, start=1)
     )
+    pairing_hint = any(attempt.pairing_hint for attempt in attempts)
     return BluetoothConnectionPlan(
         device=device,
         attempts=attempts,

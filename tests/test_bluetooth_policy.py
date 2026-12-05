@@ -149,6 +149,29 @@ class BluetoothTransportPolicyTests(unittest.TestCase):
         self.assertFalse(plan.pairing_hint)
         self.assertFalse(plan.attempts[0].pairing_hint)
 
+    def test_connection_plan_scopes_pairing_hint_per_endpoint(self) -> None:
+        device = self.policy.devices_from_endpoints(
+            [
+                BluetoothEndpoint(
+                    name="X6H-ABCD",
+                    address="AA:BB:CC:DD:EE:01",
+                    paired=False,
+                    transport=BluetoothEndpointTransport.CLASSIC,
+                ),
+                BluetoothEndpoint(
+                    name="X6H-ABCD",
+                    address="BLE-UUID-1",
+                    paired=None,
+                    transport=BluetoothEndpointTransport.BLE,
+                ),
+            ]
+        )[0]
+
+        plan = bluetooth_connection_plan(device)
+
+        self.assertTrue(plan.pairing_hint)
+        self.assertEqual([attempt.pairing_hint for attempt in plan.attempts], [True, False])
+
 
 if __name__ == "__main__":
     unittest.main()

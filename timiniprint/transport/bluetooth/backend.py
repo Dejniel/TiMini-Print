@@ -264,6 +264,7 @@ class SppBackend:
         if not attempts:
             raise RuntimeError("Bluetooth connection failed (no transport attempts provided)")
         unique_attempts = _unique_attempts(attempts)
+        has_explicit_pair_state = any(item.paired is not None for item in unique_attempts)
         self._reporter.debug(
             short="Bluetooth",
             detail=(
@@ -305,8 +306,13 @@ class SppBackend:
                     f"transport={candidate.transport.value}"
                 ),
             )
+            attempt_pairing_hint = _attempt_pairing_hint(
+                candidate,
+                pairing_hint,
+                has_explicit_pair_state=has_explicit_pair_state,
+            )
             try:
-                self._connect_with_device(candidate, pairing_hint)
+                self._connect_with_device(candidate, attempt_pairing_hint)
                 self._reporter.debug(
                     short="Bluetooth",
                     detail=(
@@ -819,6 +825,19 @@ def _select_adapter(transport: DeviceTransport):
     if transport == DeviceTransport.BLE:
         return _get_ble_adapter()
     return _get_classic_adapter()
+
+
+def _attempt_pairing_hint(
+    candidate: DeviceInfo,
+    pairing_hint: Optional[bool],
+    *,
+    has_explicit_pair_state: bool,
+) -> Optional[bool]:
+    if candidate.paired is not None:
+        return not candidate.paired
+    if has_explicit_pair_state:
+        return False
+    return pairing_hint
 
 
 def _unique_attempts(attempts: List[DeviceInfo]) -> List[DeviceInfo]:
