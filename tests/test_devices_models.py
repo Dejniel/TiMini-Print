@@ -18,6 +18,7 @@ from timiniprint.devices.profiles import (
 from timiniprint.protocol import PrinterProtocol
 from timiniprint.protocol.family import ProtocolFamily
 from timiniprint.protocol.types import ImageEncoding, PaperMode
+from timiniprint.raster import PixelFormat
 
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
@@ -239,6 +240,14 @@ class DevicesModelsTests(unittest.TestCase):
                 "HDMDT-00",
             ),
         )
+        instaprint = self.catalog.detect_device("INSTAPRINT")
+        self.assertIsNotNone(instaprint)
+        self.assertEqual(instaprint.model_key, "instaprint_v5x")
+        self.assertEqual(instaprint.profile_key, "instaprint_v5x")
+        self.assertEqual(instaprint.protocol_family, ProtocolFamily.V5X)
+        self.assertEqual(instaprint.profile.default_image_pipeline.formats, (PixelFormat.BW1,))
+        self.assertEqual(instaprint.ble_transport_profile.bulk_write.chunk_cap, 240)
+        self.assertEqual(instaprint.ble_transport_profile.write_without_response_payload_reserve, 0)
 
     def test_v5x_source_gates_do_not_expand_funprint_or_invent_names(self) -> None:
         jk01 = self.catalog.detect_device("JK01")
@@ -602,11 +611,25 @@ class DevicesModelsTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "ble_mtu_request"):
             model_from_json(PrinterProfile, payload)
 
+    def test_model_codec_rejects_invalid_ble_bulk_chunk_cap(self) -> None:
+        payload = _profile_payload()
+        payload["ble_bulk_chunk_cap"] = 0
+
+        with self.assertRaisesRegex(ValueError, "ble_bulk_chunk_cap"):
+            model_from_json(PrinterProfile, payload)
+
     def test_model_codec_rejects_invalid_ble_mtu_request(self) -> None:
         payload = _profile_payload()
         payload["ble_mtu_request"] = 22
 
         with self.assertRaisesRegex(ValueError, "ble_mtu_request"):
+            model_from_json(PrinterProfile, payload)
+
+    def test_model_codec_rejects_invalid_ble_bulk_chunk_cap(self) -> None:
+        payload = _profile_payload()
+        payload["ble_bulk_chunk_cap"] = 0
+
+        with self.assertRaisesRegex(ValueError, "ble_bulk_chunk_cap"):
             model_from_json(PrinterProfile, payload)
 
     def test_ppa2l_profiles_default_to_tag_paper_preset(self) -> None:

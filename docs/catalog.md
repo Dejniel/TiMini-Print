@@ -212,6 +212,7 @@ Public model names are the ordered union of model-level `marketing_names` and, f
 - runtime presets and capabilities
 - supported paper presets
 - BLE MTU request
+- optional BLE bulk chunk cap
 - legacy protocol flags that are still profile-level behavior
 
 A profile alone does not include Bluetooth detection metadata, source metadata, model-specific overrides, or transport target. Prefer model-based configs for normal use.

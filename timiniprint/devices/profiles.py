@@ -316,12 +316,15 @@ class PrinterProfile:
     paper_presets: Tuple[PaperPreset, ...] = ()
     default_paper_preset_key: Optional[str] = None
     ble_mtu_request: int = 512
+    ble_bulk_chunk_cap: Optional[int] = None
     post_print_feed_count: int = 2
     a4xii: bool = False
 
     def __post_init__(self) -> None:
         if self.ble_mtu_request < 23:
             raise ValueError("ble_mtu_request must be at least 23")
+        if self.ble_bulk_chunk_cap is not None and self.ble_bulk_chunk_cap <= 0:
+            raise ValueError("ble_bulk_chunk_cap must be positive")
         if not self.paper_presets:
             raise ValueError(f"profile {self.profile_key} requires at least one paper preset")
         preset_keys = [preset.key for preset in self.paper_presets]

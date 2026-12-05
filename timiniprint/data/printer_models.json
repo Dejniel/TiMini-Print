@@ -1504,6 +1504,25 @@
     ]
   },
   {
+    "model_key": "instaprint_v5x",
+    "additional_paper_presets": [
+      "v5x_tag_40x20", "v5x_tag_50x15", "v5x_tag_50x70",
+      "v5x_tag_50x30"
+    ],
+    "profile_key": "instaprint_v5x",
+    "detections": [
+      {
+        "exact_names": [
+          "INSTAPRINT"
+        ]
+      }
+    ],
+    "origin_ids": [
+      "com.fun.mxw",
+      "com.bleem.liugm"
+    ]
+  },
+  {
     "model_key": "x16",
     "profile_key": "x16",
     "detections": [
