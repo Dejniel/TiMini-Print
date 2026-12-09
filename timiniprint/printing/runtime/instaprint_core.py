@@ -1,3 +1,5 @@
+from __future__ import annotations
+
 import asyncio
 from collections.abc import AsyncIterator, Awaitable, Callable
 from contextlib import asynccontextmanager
@@ -31,7 +33,7 @@ class InstaPrintCoreRuntimeController(RuntimeController):
 
     @asynccontextmanager
     async def job_scope(
-        self, session: RuntimeSessionApi, job: "ProtocolJob", *, timeout: float,
+        self, session: RuntimeSessionApi, job: ProtocolJob, *, timeout: float,
     ) -> AsyncIterator[None]:
         self._pending_bytes += len(job.payload)
         yield

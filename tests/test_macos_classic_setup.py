@@ -1,4 +1,6 @@
 """Native setup budgets exercised without IOBluetooth hardware."""
+from __future__ import annotations
+
 import unittest
 from types import SimpleNamespace
 from unittest.mock import Mock, patch
