@@ -129,9 +129,10 @@ _PROFILES = {
         standard_chunk_cap=180,
         standard_write_delay_ms=10,
     ),
+    # No BLE flow control; stay below the ~3.7 KB/s the print head consumes.
     ProtocolFamily.INSTAPRINT_CORE: BleTransportProfile(
         standard_chunk_cap=180,
-        standard_write_delay_ms=10,
+        standard_write_delay_ms=70,
     ),
     ProtocolFamily.FUNNY_LX: BleTransportProfile(
         preferred_service_uuid="0000ffe6-0000-1000-8000-00805f9b34fb",
