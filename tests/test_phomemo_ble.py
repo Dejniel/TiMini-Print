@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+import functools
 import unittest
 from dataclasses import replace
 from types import SimpleNamespace
@@ -280,7 +281,9 @@ class PhomemoBleSessionTests(unittest.IsolatedAsyncioTestCase):
         link, controller = await self.link(grant=b"")
         task = asyncio.create_task(link.send_standard_payload(b"data"))
         await asyncio.sleep(0)
-        await asyncio.to_thread(controller.handle_ble_notification, link.io, b"\x01\x01", source="credits")
+        await asyncio.get_running_loop().run_in_executor(
+            None, functools.partial(controller.handle_ble_notification, link.io, b"\x01\x01", source="credits"),
+        )
         await asyncio.wait_for(task, .2)
         self.assertEqual(link.calls, [b"data"])
 
