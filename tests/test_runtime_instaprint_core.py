@@ -4,10 +4,12 @@ import asyncio
 
 import pytest
 
+from timiniprint import reporting
 from timiniprint.devices import PrinterCatalog, PrinterDevice
 from timiniprint.printing.runtime.factory import runtime_controller_for_device
 from timiniprint.printing.runtime.instaprint_core import InstaPrintCoreRuntimeController, drain_seconds
 from timiniprint.printing.runtime.prepare import prepare_connection_runtime
+from timiniprint.printing.runtime.session import RuntimeConnectionSession
 from timiniprint.printing.send import send_prepared_job
 from timiniprint.protocol import ProtocolJob, ProtocolStep
 
@@ -93,3 +95,32 @@ def test_drained_bytes_are_not_waited_for_again(device: PrinterDevice) -> None:
     ])
     sleeps = [seconds for kind, seconds in events if kind == "sleep"]
     assert sleeps == [drain_seconds(3000), drain_seconds(100)]
+
+
+def _send_then_disconnect(device: PrinterDevice, jobs: list[ProtocolJob]) -> list[tuple[str, object]]:
+    events: list[tuple[str, object]] = []
+
+    async def sleep(seconds: float) -> None:
+        events.append(("sleep", seconds))
+
+    async def run() -> None:
+        connection = Connection(events)
+        controller = InstaPrintCoreRuntimeController(sleep=sleep)
+        prepared = await prepare_connection_runtime(device, connection, controller=controller)
+        for job in jobs:
+            await send_prepared_job(prepared, connection, job)
+        await controller.before_disconnect(RuntimeConnectionSession(connection, reporter=reporting.DUMMY_REPORTER))
+        events.append(("disconnect", None))
+
+    asyncio.run(run())
+    return events
+
+
+def test_disconnect_waits_for_bytes_sent_without_a_completion_wait(device: PrinterDevice) -> None:
+    feed = ProtocolJob(payload=b"\n" * 4)
+    assert _send_then_disconnect(device, [feed]) == [("write", b"\n" * 4), ("sleep", drain_seconds(4)), ("disconnect", None)]
+
+
+def test_disconnect_after_a_completed_job_does_not_wait_again(device: PrinterDevice) -> None:
+    job = ProtocolJob(payload=b"AB", wait_for_completion=True)
+    assert _send_then_disconnect(device, [job]) == [("write", b"AB"), ("sleep", drain_seconds(2)), ("disconnect", None)]

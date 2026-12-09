@@ -39,6 +39,13 @@ class InstaPrintCoreRuntimeController(RuntimeController):
         yield
 
     async def wait_for_completion(self, session: RuntimeSessionApi, *, timeout: float) -> None:
+        await self._drain(session)
+
+    async def before_disconnect(self, session: RuntimeSessionApi) -> None:
+        # Jobs without a completion wait, such as paper feeds, still need it.
+        await self._drain(session)
+
+    async def _drain(self, session: RuntimeSessionApi) -> None:
         seconds = drain_seconds(self._pending_bytes)
         self._pending_bytes = 0
         if seconds <= 0:
