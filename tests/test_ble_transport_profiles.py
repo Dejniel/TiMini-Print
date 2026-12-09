@@ -45,7 +45,7 @@ class BleTransportProfileTests(unittest.TestCase):
                 "00002af1-0000-1000-8000-00805f9b34fb",
             ),
             ProtocolFamily.TOPRINT_TSPL: (180, 10, "", ""),
-            ProtocolFamily.INSTAPRINT_CORE: (180, 10, "", ""),
+            ProtocolFamily.INSTAPRINT_CORE: (180, 70, "", ""),
             ProtocolFamily.FUNNY_LX: (
                 100,
                 0,

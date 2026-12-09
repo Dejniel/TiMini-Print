@@ -6,6 +6,7 @@ from ...protocol.family import ProtocolFamily
 from .base import RuntimeController
 from .eleph import ElephRuntimeController
 from .funny_lx import FunnyLxRuntimeController
+from .instaprint_core import InstaPrintCoreRuntimeController
 from .luck_normal import LuckA41RuntimeController, LuckNormalRuntimeController, LuckTransactionController
 from .niimbot import NiimbotRuntimeController, VersionedNiimbotRuntimeController
 from .phomemo_esc import PhomemoEscRuntimeController
@@ -45,6 +46,8 @@ def runtime_controller_for_device(device: PrinterDevice) -> RuntimeController | 
                 variants={1: "d110", 2: "d110"}, fallback_variant="d11_v1"
             )
         return NiimbotRuntimeController()
+    if device.protocol_family is ProtocolFamily.INSTAPRINT_CORE:
+        return InstaPrintCoreRuntimeController()
     if device.protocol_family is ProtocolFamily.FUNNY_LX:
         return FunnyLxRuntimeController(bluetooth_address=device.address)
     if (
