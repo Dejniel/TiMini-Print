@@ -272,16 +272,32 @@ def _attempt_pair_with_device_pair(device) -> bool:
     return _device_is_paired(device)
 
 
-def _open_rfcomm_channel(device, channel_id: int):
-    result = device.openRFCOMMChannelSync_withChannelID_delegate_(None, int(channel_id), None)
+def _open_rfcomm_channel(device, channel_id: int, deadline: float):
+    # IOBluetooth rejects every write on channels opened without a delegate.
+    delegate = _new_rfcomm_delegate(lambda _data: None, lambda _error: None)
+    result = device.openRFCOMMChannelSync_withChannelID_delegate_(None, int(channel_id), delegate)
     status = _extract_status(result)
-    if not _status_ok(status):
-        raise RuntimeError(f"Failed to open RFCOMM channel {channel_id} (status: {status})")
-
     channel = _extract_channel(result)
+    # Off the main thread the sync open can report an error while the channel
+    # is still completing its open on the run loop.
+    if not _status_ok(status) and not _wait_for_channel_open(channel, deadline):
+        raise RuntimeError(f"Failed to open RFCOMM channel {channel_id} (status: {status})")
     if channel is None:
         raise RuntimeError("IOBluetooth did not return an RFCOMM channel object")
+    status = channel.setDelegate_(None)
+    if not _status_ok(status):
+        raise RuntimeError(f"RFCOMM delegate removal failed (status: {status})")
     return channel
+
+
+def _wait_for_channel_open(channel, deadline: float) -> bool:
+    if channel is None:
+        return False
+    while not channel.isOpen():
+        if time.monotonic() >= deadline:
+            return False
+        _poll_rfcomm_run_loop()
+    return True
 
 
 def _rfcomm_write(channel, data: bytes) -> None:
@@ -428,7 +444,7 @@ class _MacClassicSocket:
         self._device = device
         if time.monotonic() >= deadline:
             raise TimeoutError("macOS RFCOMM setup expired before channel open")
-        self._channel = _open_rfcomm_channel(device, int(channel_id))
+        self._channel = _open_rfcomm_channel(device, int(channel_id), deadline)
         if time.monotonic() >= deadline:
             raise TimeoutError("macOS RFCOMM channel open exceeded its setup budget")
 
