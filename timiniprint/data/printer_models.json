@@ -2533,7 +2533,7 @@
       "CTP-500"
     ],
     "profile_key": "instaprint_ctp500",
-    "detections": [{"prefixes":["CorePrint","Teal Printer","Purple Printer","B Pink Printer","Cherry Printer","Floral Printer","Check Printer","Smiley Printer","Stone Printer","P Pink Printer","YHK"]}],
+    "detections": [{"prefixes":["CorePrint","Teal Printer","Black Printer","Purple Printer","B Pink Printer","Cherry Printer","Floral Printer","Check Printer","Smiley Printer","Stone Printer","P Pink Printer","YHK"]}],
     "whitespace_mode": "preserve",
     "origin_ids": [
       "com.bes.print.insta"

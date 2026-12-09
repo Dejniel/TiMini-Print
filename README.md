@@ -133,7 +133,7 @@ A33, A40, A41III, A43, A4300, AI01, AN01, APA41, APA46Y, APA49H, BH03, D100, D11
 - BH-01 and clones: LX-D01, LX-D02, LX-D2, LX-D3, LX-D4, LX-D5, LX-D6, LX-D7, LX-D8, LX-D9, LX-D03, LX-D04, LX-D05, LX-D06, LX-D07, LX-D08, LX-D09
 - BQ02 and clones: BQ03, BQ17
 - CMT-0510 and clones: SC03, SC04, GV-MA211
-- CTP-500 and clones: CorePrint, Teal Printer, Purple Printer, B Pink Printer, Cherry Printer, Floral Printer, Check Printer, Smiley Printer, Stone Printer, P Pink Printer, YHK
+- CTP-500 and clones: CorePrint, Teal Printer, Black Printer, Purple Printer, B Pink Printer, Cherry Printer, Floral Printer, Check Printer, Smiley Printer, Stone Printer, P Pink Printer, YHK
 - D80 and clones: DP_D80, DP-D80, E80, CASA-01, PeriPage_A40, DYD80
 - DL_X2Pro and clones: P5
 - DYA49 and clones: ITP06, DP_ITP06, TPA46Pro
