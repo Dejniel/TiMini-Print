@@ -27,7 +27,7 @@ from timiniprint.rendering.formats import mm_to_px
 def test_pdf_gap_preserves_processed_content_and_preview(model, encoding, mode):
     device = PrinterCatalog.load().device_from_model(model)
     width = device.profile.default_paper_preset.render_width_px
-    image = Image.frombytes("L", (width, 39), Random(193).randbytes(width * 39))
+    image = Image.frombytes("L", (width, 39), Random(193).getrandbits(width * 39 * 8).to_bytes(width * 39, "little"))
     image.paste(255, (0, 35, width, 39))
     renderer = DocumentRenderer(pdf_renderer=_PdfRenderer(image))
     settings = PrintSettings(

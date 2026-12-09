@@ -1,5 +1,6 @@
 """Failed cleanup is typed separately from ordinary chained operation errors."""
 import asyncio
+import sys
 from unittest.mock import AsyncMock, Mock, patch
 
 import pytest
@@ -12,6 +13,12 @@ from timiniprint.transport.bluetooth.adapters.adapter_fallback import _FallbackS
 from timiniprint.transport.bluetooth.backend import SppBackend
 from timiniprint.transport.bluetooth.types import DeviceInfo
 from timiniprint.transport.serial import SerialConnector
+
+# Before Python 3.11, awaiting a cancelled task raises a fresh CancelledError,
+# so a cleanup marker chained inside the task is invisible to its awaiter.
+_CAUSE_LOST_ACROSS_TASKS = pytest.mark.xfail(
+    sys.version_info < (3, 11), reason="CancelledError cause is dropped at task boundaries", strict=True,
+)
 
 
 @pytest.mark.parametrize("wrapped", [False, True])
@@ -98,7 +105,7 @@ def test_ble_fallback_does_not_open_another_socket_after_failed_cleanup():
     fallback.connect.assert_not_called()
 
 
-@pytest.mark.parametrize("close_fails", [False, True])
+@pytest.mark.parametrize("close_fails", [False, pytest.param(True, marks=_CAUSE_LOST_ACROSS_TASKS)])
 @pytest.mark.parametrize("cancel_twice", [False, True])
 def test_caller_cancellation_during_cleanup_remains_primary(close_fails, cancel_twice):
     async def run():

@@ -1,5 +1,6 @@
 """Cancellation must stop fallback without abandoning in-flight native I/O."""
 import asyncio
+import sys
 import threading
 from unittest.mock import Mock, patch
 
@@ -11,10 +12,17 @@ from timiniprint.transport.bluetooth.adapters.adapter_fallback import _FallbackS
 from timiniprint.transport.bluetooth.backend import SppBackend
 from timiniprint.transport.bluetooth.types import DeviceInfo, DeviceTransport
 
+# Before Python 3.11, awaiting a cancelled task raises a fresh CancelledError,
+# so a cleanup marker chained inside the task is invisible to its awaiter.
+_CAUSE_LOST_ACROSS_TASKS = pytest.mark.xfail(
+    sys.version_info < (3, 11), reason="CancelledError cause is dropped at task boundaries", strict=True,
+)
+
 
 @pytest.mark.parametrize("phase,open_fails,cleanup_fails", [
     ("pairing", False, False), ("discovery", False, False), ("creation", False, False),
-    ("connect", False, False), ("connect", True, False), ("connect", True, True),
+    ("connect", False, False), ("connect", True, False),
+    pytest.param("connect", True, True, marks=_CAUSE_LOST_ACROSS_TASKS),
 ])
 def test_cancellation_stops_later_native_opens_but_waits_for_current_call(phase, open_fails, cleanup_fails):
     async def run():
