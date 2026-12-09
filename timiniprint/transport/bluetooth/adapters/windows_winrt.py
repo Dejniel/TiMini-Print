@@ -17,7 +17,7 @@ _CLOSE_TIMEOUT_SEC = 2.0
 def _winrt_missing_message() -> str:
     return (
         "WinRT Bluetooth support on Windows requires the 'winsdk' package. "
-        "Install with: pip install -r requirements.txt"
+        "Install with: uv sync"
     )
 
 

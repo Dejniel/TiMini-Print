@@ -15,9 +15,9 @@ class AppDiagnosticsTests(unittest.TestCase):
 
     def test_collect_dependency_warnings_mapping(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            req = Path(tmp) / "requirements.txt"
-            req.write_text("""Pillow\nbleak\npyserial\ncrc8\n""", encoding="utf-8")
-            with patch.object(diagnostics, "_REQUIREMENTS_PATH", req), patch.object(
+            req = Path(tmp) / "pyproject.toml"
+            req.write_text('[project]\ndependencies = ["Pillow", "bleak", "pyserial", "crc8"]\n', encoding="utf-8")
+            with patch.object(diagnostics, "_PYPROJECT_PATH", req), patch.object(
                 diagnostics, "_has_module", return_value=False
             ):
                 warnings = diagnostics.collect_dependency_warnings()
@@ -29,9 +29,9 @@ class AppDiagnosticsTests(unittest.TestCase):
 
     def test_platform_specific_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
-            req = Path(tmp) / "requirements.txt"
-            req.write_text("winsdk\npyobjc-framework-IOBluetooth\n", encoding="utf-8")
-            with patch.object(diagnostics, "_REQUIREMENTS_PATH", req), patch.object(
+            req = Path(tmp) / "pyproject.toml"
+            req.write_text('[project]\ndependencies = ["winsdk", "pyobjc-framework-IOBluetooth"]\n', encoding="utf-8")
+            with patch.object(diagnostics, "_PYPROJECT_PATH", req), patch.object(
                 diagnostics, "_has_module", return_value=False
             ), patch.object(diagnostics, "IS_WINDOWS", True), patch.object(diagnostics, "IS_MACOS", True):
                 warnings = diagnostics.collect_dependency_warnings()

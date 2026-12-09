@@ -18,7 +18,7 @@ _CLOSE_TIMEOUT_SEC = 2.0
 def _missing_iobluetooth_message() -> str:
     return (
         "Classic Bluetooth on macOS requires PyObjC IOBluetooth bindings. "
-        "Install with: pip install -r requirements.txt"
+        "Install with: uv sync"
     )
 
 
