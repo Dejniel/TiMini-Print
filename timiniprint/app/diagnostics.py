@@ -2,14 +2,14 @@ from __future__ import annotations
 
 import importlib.util
 import sys
-from pathlib import Path
 from typing import List, Optional
 
 from ..transport.bluetooth.constants import IS_MACOS, IS_WINDOWS
 from .. import reporting
+from .._project import PYPROJECT_PATH, project_dependencies
 
 _WARNED = False
-_REQUIREMENTS_PATH = Path(__file__).resolve().parents[2] / "requirements.txt"
+_PYPROJECT_PATH = PYPROJECT_PATH
 
 
 def emit_startup_warnings(reporter: Optional[reporting.Reporter] = None) -> None:
@@ -29,7 +29,7 @@ def emit_startup_warnings(reporter: Optional[reporting.Reporter] = None) -> None
 
 def collect_dependency_warnings() -> List[str]:
     try:
-        lines = _REQUIREMENTS_PATH.read_text(encoding="utf-8").splitlines()
+        lines = project_dependencies(_PYPROJECT_PATH)
         requirements = [l.split(";", 1)[0].split("#", 1)[0].split("[", 1)[0].strip().split("=", 1)[0].split(">", 1)[0].split("<", 1)[0].lower() for l in (line.strip() for line in lines) if l and not l.startswith(("#", "-")) and ("sys_platform" not in l or ("==" in l and sys.platform == l.split("==", 1)[1].split()[0].strip("'\"")) or ("!=" in l and sys.platform != l.split("!=", 1)[1].split()[0].strip("'\"")))]
     except OSError:
         requirements = []

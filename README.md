@@ -27,8 +27,8 @@ I bought a Chinese mini printer and could not find any decent desktop software t
 I mainly test TiMini Print on Ubuntu-like systems and Android. Windows and macOS builds are available too, but if something breaks there, please report it or submit a fix :P
 
 ## Build from source
-- Python 3.8+
-- `pip install -r requirements.txt`
+- Python 3.8+ and [uv](https://docs.astral.sh/uv/)
+- `uv sync`
   - Windows + Python 3.13+: installing `winsdk` may require building binaries during download
   - (optional, GUI only) if `tkinter` is missing, install it from your system packages:
   Linux (Ubuntu/Debian): `sudo apt install python3-tk`
@@ -36,7 +36,7 @@ I mainly test TiMini Print on Ubuntu-like systems and Android. Windows and macOS
 
 # Quick start
 If you use release binaries, run the downloaded executable directly.
-If you build or run from source instead, use `python3 timiniprint_gui.py` or `python3 timiniprint_command_line.py`.
+If you build or run from source instead, use `uv run python timiniprint_gui.py` or `uv run python timiniprint_command_line.py`.
 
 ## Graphical user interface
 You can scan, connect or disconnect with one button, choose a file, and print.
@@ -52,7 +52,7 @@ chmod +x ./TiMini-Print-GUI-Linux-x86_64
 Or run it from source:
 
 ```bash
-python3 timiniprint_gui.py
+uv run python timiniprint_gui.py
 ```
 
 ## Command line interface

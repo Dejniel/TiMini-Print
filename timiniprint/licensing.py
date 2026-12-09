@@ -4,7 +4,9 @@ import re
 from collections import deque
 from importlib import metadata
 from pathlib import Path
-from typing import List, Tuple
+from typing import Iterable, List, Tuple
+
+from ._project import project_dependencies
 
 
 _REPOSITORY = Path(__file__).resolve().parents[1]
@@ -51,7 +53,7 @@ def build_license_text(
     strict: bool = True,
 ) -> str:
     distributions = _resolve_runtime_distributions(
-        _REPOSITORY / "requirements.txt",
+        project_dependencies(_REPOSITORY / "pyproject.toml"),
         strict=strict,
     )
     distributions.extend(
@@ -105,7 +107,7 @@ def build_license_text(
 
 
 def _resolve_runtime_distributions(
-    requirements_path: Path,
+    requirements: Iterable[str],
     *,
     strict: bool,
 ) -> List[metadata.Distribution]:
@@ -114,10 +116,7 @@ def _resolve_runtime_distributions(
 
     environment = default_environment()
     queue = deque()
-    for line in requirements_path.read_text(encoding="utf-8").splitlines():
-        value = line.split("#", 1)[0].strip()
-        if not value or value.startswith("-"):
-            continue
+    for value in requirements:
         requirement = Requirement(value)
         if requirement.marker is None or requirement.marker.evaluate(environment):
             queue.append(requirement.name)

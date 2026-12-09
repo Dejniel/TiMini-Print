@@ -1,0 +1,44 @@
+[project]
+name = "timini-print"
+version = "0.9.1"
+description = "Bluetooth printing for TiMini-compatible thermal printers"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.8"
+dependencies = [
+    "Pillow>=9.0",
+    "pypdfium2>=4.0",
+    "bleak>=0.22",
+    "crc8>=0.2.0",
+    "pyserial>=3.5",
+    "platformdirs>=4.0",
+    "packaging>=21.0",
+    "tomli>=1.1.0; python_version < '3.11'",
+    "pyobjc-framework-IOBluetooth>=10.0; sys_platform == 'darwin'",
+    "winsdk>=1.0.0b10; sys_platform == 'win32'",
+]
+
+[dependency-groups]
+dev = ["pytest>=7"]
+build = ["pyinstaller>=6.0,<7"]
+
+[tool.uv]
+package = false
+exclude-newer = "2026-12-02T00:00:00Z"
+# Release builds embed license texts verified only for these major versions.
+constraint-dependencies = [
+    "pyobjc-core<13",
+    "pyobjc-framework-Cocoa<13",
+    "pyobjc-framework-CoreBluetooth<13",
+    "pyobjc-framework-IOBluetooth<13",
+    "pyobjc-framework-libdispatch<13",
+    "winrt-runtime<4",
+    "winrt-Windows.Devices.Bluetooth<4",
+    "winrt-Windows.Devices.Bluetooth.Advertisement<4",
+    "winrt-Windows.Devices.Bluetooth.GenericAttributeProfile<4",
+    "winrt-Windows.Devices.Enumeration<4",
+    "winrt-Windows.Devices.Radios<4",
+    "winrt-Windows.Foundation<4",
+    "winrt-Windows.Foundation.Collections<4",
+    "winrt-Windows.Storage.Streams<4",
+]

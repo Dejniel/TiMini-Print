@@ -30,7 +30,7 @@ _BLE_DEFAULT_MTU_PAYLOAD = 20
 
 def _missing_bleak_error() -> RuntimeError:
     return RuntimeError(
-        "bleak is required for BLE Bluetooth support. Install it with: pip install bleak"
+        "bleak is required for BLE Bluetooth support. Install it with: uv sync"
     )
 
 
