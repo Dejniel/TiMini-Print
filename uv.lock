@@ -1527,7 +1527,7 @@ wheels = [
 [[package]]
 name = "timini-print"
 version = "0.9.1"
-source = { virtual = "." }
+source = { editable = "." }
 dependencies = [
     { name = "bleak", version = "0.22.3", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version < '3.9'" },
     { name = "bleak", version = "1.1.1", source = { registry = "https://pypi.org/simple" }, marker = "python_full_version == '3.9.*'" },
