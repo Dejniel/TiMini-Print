@@ -117,9 +117,6 @@ For selectable per-job settings, see [the print options API](docs/print-options.
 - Text: .txt (monospace bold, word-wrapped by default)
 
 # Supported printer models
-
-For the native **PPG A40 SD** variant, see the [PeriPage A40 SD setup guide](docs/peripage-a40.md).
-It requires explicit model selection and is distinct from the Luck/D80 `PeriPage_A40` alias.
 The list below covers TiMini Print Community. The [TiMini Print mobile app at timiniprint.com](https://timiniprint.com/) supports every Community model plus additional “WalkPrint”, “Paperang”, and other printers.
 
 <!-- BEGIN supported-models -->
