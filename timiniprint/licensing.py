@@ -6,10 +6,10 @@ from importlib import metadata
 from pathlib import Path
 from typing import Iterable, List, Tuple
 
-from ._project import project_dependencies
+from ._project import project_dependencies, project_root
 
 
-_REPOSITORY = Path(__file__).resolve().parents[1]
+_REPOSITORY = project_root()
 _BUNDLED_LICENSES = Path(__file__).resolve().parent / "data" / "THIRD_PARTY_LICENSES.txt"
 _PROJECT_FILES = ("NOTICE", "LICENSE", "THIRD_PARTY_NOTICES.md")
 _LICENSE_PREFIXES = ("license", "copying", "notice", "copyright")

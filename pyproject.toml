@@ -25,6 +25,14 @@ build-backend = "hatchling.build"
 [tool.hatch.build.targets.wheel]
 packages = ["timiniprint"]
 
+# Files the installed package reads at runtime for --licenses and dependency checks.
+[tool.hatch.build.targets.wheel.force-include]
+"pyproject.toml" = "timiniprint/data/project/pyproject.toml"
+"LICENSE" = "timiniprint/data/project/LICENSE"
+"NOTICE" = "timiniprint/data/project/NOTICE"
+"THIRD_PARTY_NOTICES.md" = "timiniprint/data/project/THIRD_PARTY_NOTICES.md"
+"licenses" = "timiniprint/data/project/licenses"
+
 [dependency-groups]
 dev = ["pytest>=7"]
 build = ["pyinstaller>=6.0,<7"]
