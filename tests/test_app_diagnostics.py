@@ -27,6 +27,23 @@ class AppDiagnosticsTests(unittest.TestCase):
         self.assertIn("Missing pyserial", text)
         self.assertIn("Missing crc8", text)
 
+    def test_requirements_for_other_environments_are_not_reported(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            req = Path(tmp) / "pyproject.toml"
+            req.write_text(
+                "[project]\ndependencies = [\n"
+                "    \"otherpython>=1; python_version < '3'\",\n"
+                "    \"thispython>=1; python_version >= '3'\",\n"
+                "    \"otherplatform>=1; sys_platform == 'no-such-platform'\",\n"
+                "]\n",
+                encoding="utf-8",
+            )
+            with patch.object(diagnostics, "_PYPROJECT_PATH", req), patch.object(
+                diagnostics, "_has_module", return_value=False
+            ):
+                warnings = diagnostics.collect_dependency_warnings()
+        self.assertEqual(warnings, ["Missing dependency: thispython."])
+
     def test_platform_specific_warnings(self) -> None:
         with tempfile.TemporaryDirectory() as tmp:
             req = Path(tmp) / "pyproject.toml"
