@@ -7,6 +7,7 @@ from .base import (
     ProtocolDefinition,
 )
 from .dck import BEHAVIOR as DCK_BEHAVIOR
+from .peripage import BEHAVIOR as PERIPAGE_BEHAVIOR
 from .toprint_hprt_esc import BEHAVIOR as TOPRINT_HPRT_ESC_BEHAVIOR
 from .funny_lx import BEHAVIOR as FUNNY_LX_BEHAVIOR
 from .instaprint_core import BEHAVIOR as INSTAPRINT_CORE_BEHAVIOR
@@ -24,6 +25,10 @@ from .v5c import BEHAVIOR as V5C_BEHAVIOR
 from .v5x import BEHAVIOR as V5X_BEHAVIOR
 
 _DEFINITIONS = {
+    ProtocolFamily.PERIPAGE: ProtocolDefinition(
+        spec=ProtocolSpec(packet_prefix=None, command_set=ProtocolCommandSet.PERIPAGE),
+        behavior=PERIPAGE_BEHAVIOR,
+    ),
     ProtocolFamily.TINY: ProtocolDefinition(
         spec=ProtocolSpec(
             packet_prefix=bytes([0x51, 0x78]),

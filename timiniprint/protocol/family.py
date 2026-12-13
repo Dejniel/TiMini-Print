@@ -5,6 +5,7 @@ from enum import Enum
 
 
 class ProtocolCommandSet(str, Enum):
+    PERIPAGE = "peripage"
     TINY = "tiny"
     LUCK_NORMAL = "luck_normal"
     V5G = "v5g"
@@ -29,6 +30,7 @@ class ProtocolSpec:
 
 
 class ProtocolFamily(str, Enum):
+    PERIPAGE = "peripage"
     TINY = "tiny"
     TINY_PREFIXED = "tiny_prefixed"
     LUCK_NORMAL = "luck_normal"

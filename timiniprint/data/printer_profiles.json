@@ -1,5 +1,27 @@
 [
   {
+    "profile_key": "peripage_a40_sd",
+    "size": 8,
+    "one_length": 8,
+    "dev_dpi": 203,
+    "has_id": false,
+    "use_spp": true,
+    "can_print_label": false,
+    "label_value": "0",
+    "back_paper_num": 0,
+    "protocol_default": {"type": "peripage", "packets_type": "a40_sd"},
+    "default_image_pipeline": {"formats": ["bw1"], "encoding": "peripage_raw"},
+    "stream": {"chunk_size": 300, "delay_ms": 20},
+    "post_print_feed_count": 0,
+    "print_defaults": {
+      "energy": {
+        "image": {"low": 0, "middle": 0, "high": 0},
+        "text": {"low": 0, "middle": 0, "high": 0}
+      }
+    },
+    "paper_presets": ["peripage_a40_roll_216mm"]
+  },
+  {
     "profile_key": "xeasylabel_hp6_c",
     "size": 1,
     "one_length": 8,

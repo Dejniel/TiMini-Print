@@ -1,5 +1,13 @@
 [
   {
+    "model_key": "peripage_a40_sd",
+    "marketing_names": ["PPG A40 SD"],
+    "profile_key": "peripage_a40_sd",
+    "whitespace_mode": "preserve",
+    "detections": [],
+    "origin_ids": ["peripage.native"]
+  },
+  {
     "model_key": "xeasylabel_hp6_c",
     "profile_key": "xeasylabel_hp6_c",
     "detections": [

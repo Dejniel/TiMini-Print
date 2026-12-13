@@ -50,6 +50,7 @@ class PageConfirmationPolicy(str, Enum):
 class ImageEncoding(str, Enum):
     """Wire codec/recipe identifier, distinct from the input raster pixel format."""
 
+    PERIPAGE_RAW = "peripage_raw"
     TINY_RAW = "tiny_raw"
     TINY_RLE = "tiny_rle"
     LUCK_NORMAL_RAW = "luck_normal_raw"
