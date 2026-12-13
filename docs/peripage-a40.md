@@ -28,6 +28,45 @@ Check its assigned port before using the serial route:
 python timiniprint_command_line.py --serial COM11 --printer-model peripage_a40_sd image.png
 ```
 
+## Native Windows PowerShell
+
+From a source checkout containing this profile, create a Windows virtual
+environment and run its Python directly. WSL and a manufacturer driver are
+not required; activating the environment is optional.
+
+```powershell
+py -3.12 -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+.\.venv\Scripts\python.exe timiniprint_command_line.py --serial COM11 --printer-model peripage_a40_sd image.png
+```
+
+Replace `COM11` with the printer's outgoing Bluetooth serial port. The GUI
+can be started with `.\.venv\Scripts\python.exe timiniprint_gui.py`.
+
+## macOS
+
+The protocol builder is platform-independent and uses the existing Classic
+Bluetooth transport. On macOS that transport uses Apple's IOBluetooth through
+PyObjC; `requirements.txt` selects these bindings automatically. It does not
+use Windows COM ports or require a manufacturer driver.
+
+From a source checkout containing this profile:
+
+```sh
+python3 -m venv .venv
+.venv/bin/python -m pip install -r requirements.txt
+.venv/bin/python timiniprint_command_line.py --bluetooth PPG_A40_ABCD --printer-model peripage_a40_sd image.png
+```
+
+Replace the example name with the printer's regular Bluetooth name, without
+`_BLE`. Accept pairing and Bluetooth access prompts if shown. For the GUI,
+run `.venv/bin/python timiniprint_gui.py`; a Python installation with Tk is
+required (see the main README's build instructions).
+
+The A40 payload is tested through both native transport adapters with mocked
+OS Bluetooth interfaces. A physical A40 print on macOS is **not yet verified**;
+these tests do not exercise macOS permissions, device discovery, or pairing.
+
 The roll preset is 1728 pixels wide at 203 dpi. Darkness values 1–5 map directly
 to the native density command. Images use MSB-first raster rows, with one bit
 per black dot and at most 255 rows per bitmap block. Continuous render fragments
