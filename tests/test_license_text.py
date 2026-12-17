@@ -3,6 +3,8 @@ from __future__ import annotations
 import unittest
 from pathlib import Path
 
+from packaging.requirements import Requirement
+
 from timiniprint.licensing import _is_license_file, _static_license_directory
 
 
@@ -47,6 +49,22 @@ class LicenseTextTests(unittest.TestCase):
         )
         self.assertIsNone(_static_license_directory(root, "winrt-runtime", "3.3.0"))
         self.assertIsNone(_static_license_directory(root, "winsdk", "1.0.0"))
+
+    def test_release_native_constraints_use_verified_fallback_versions(self) -> None:
+        repository = Path(__file__).resolve().parents[1]
+        constraints = (repository / "requirements-release-constraints.txt").read_text(encoding="utf-8")
+        requirements = [Requirement(line) for line in constraints.splitlines()
+                        if line.strip() and not line.lstrip().startswith("#")]
+        self.assertTrue({"pyobjc-core", "pyobjc-framework-iobluetooth", "winrt-runtime"}
+                        <= {requirement.name.lower() for requirement in requirements})
+        for requirement in requirements:
+            self.assertIsNotNone(requirement.marker)
+            specifiers = tuple(requirement.specifier)
+            self.assertEqual(len(specifiers), 1)
+            self.assertEqual(specifiers[0].operator, "==")
+            directory = _static_license_directory(repository / "licenses", requirement.name, specifiers[0].version)
+            self.assertIsNotNone(directory, requirement.name)
+            self.assertTrue((directory / "LICENSE.txt").is_file())
 
 
 if __name__ == "__main__":
