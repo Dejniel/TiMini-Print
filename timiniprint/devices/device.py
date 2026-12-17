@@ -181,7 +181,14 @@ class PrinterDevice:
 
     @property
     def ble_transport_profile(self) -> BleTransportProfile:
-        return get_ble_transport_profile(self.protocol_family, protocol_variant=self.protocol_variant)
+        profile = get_ble_transport_profile(self.protocol_family, protocol_variant=self.protocol_variant)
+        if self.profile.ble_bulk_chunk_cap is not None and profile.bulk_write is not None:
+            return replace(
+                profile,
+                write_without_response_payload_reserve=0,
+                bulk_write=replace(profile.bulk_write, chunk_cap=self.profile.ble_bulk_chunk_cap),
+            )
+        return profile
 
     def with_transport_target(self, transport_target: Optional[TransportTarget]) -> "PrinterDevice":
         """Return a copy of this device with a different transport target."""
@@ -258,5 +265,6 @@ class PrinterDevice:
                 use_spp=connected_device.profile.use_spp,
                 stream=connected_device.profile.stream,
                 ble_mtu_request=connected_device.profile.ble_mtu_request,
+                ble_bulk_chunk_cap=connected_device.profile.ble_bulk_chunk_cap,
             ),
         )

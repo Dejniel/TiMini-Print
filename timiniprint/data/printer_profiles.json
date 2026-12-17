@@ -5200,6 +5200,51 @@
     ]
   },
   {
+    "profile_key": "instaprint_v5x",
+    "size": 2,
+    "one_length": 8,
+    "dev_dpi": 203,
+    "has_id": true,
+    "use_spp": false,
+    "can_print_label": true,
+    "label_value": "1",
+    "back_paper_num": 45,
+    "ble_bulk_chunk_cap": 240,
+    "protocol_default": {
+      "type": "v5x"
+    },
+    "default_image_pipeline": {
+      "formats": [
+        "bw1"
+      ],
+      "encoding": "v5x_dot"
+    },
+    "stream": {
+      "chunk_size": 123,
+      "delay_ms": 4
+    },
+    "post_print_feed_count": 2,
+    "print_defaults": {
+      "energy": {
+        "image": {
+          "low": 9000,
+          "middle": 9000,
+          "high": 9000
+        },
+        "text": {
+          "low": 8000,
+          "middle": 8000,
+          "high": 8000
+        }
+      }
+    },
+    "a4xii": false,
+    "paper_presets": [
+      "plain_384r",
+      "tag_384r"
+    ]
+  },
+  {
     "profile_key": "x1",
     "size": 3,
     "one_length": 8,
