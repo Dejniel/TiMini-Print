@@ -32,4 +32,8 @@ cd "$build_dir/Python-$python_version"
   LDFLAGS="-Wl,-rpath,$install_prefix/lib"
 make --jobs="${BUILD_JOBS:-$(nproc)}"
 make install
+# Do not ship compiler debug sections inside the frozen release executables.
+strip --strip-debug "$install_prefix/bin/python3.12" \
+  "$install_prefix/lib/libpython3.12.so.1.0" \
+  "$install_prefix/lib/python3.12/lib-dynload/"*.so
 "$install_prefix/bin/python3.12" --version
