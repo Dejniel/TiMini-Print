@@ -1,4 +1,5 @@
 {
+  "peripage_a40_roll_216mm": {"label": "216 mm roll", "paper_width_px": 1728, "render_width_px": 1728, "paper_mode": "plain"},
   "v5x_tag_40x20": {"label": "40 × 20 mm gap label", "paper_mode": "tag", "paper_width_px": 384, "render_width_px": 320, "raster_width_px": 384, "render_height_px": 160, "raster_height_px": 160, "paper_height_px": 160, "nominal_width_mm":40, "nominal_height_mm":20},
   "v5x_tag_50x15": {"label": "50 × 15 mm gap label", "paper_mode": "tag", "paper_width_px": 384, "render_width_px": 384, "raster_width_px": 384, "render_height_px": 120, "raster_height_px": 120, "paper_height_px": 120, "nominal_width_mm":50, "nominal_height_mm":15},
   "v5x_tag_50x70": {"label": "50 × 70 mm gap label", "paper_mode": "tag", "paper_width_px": 384, "render_width_px": 384, "raster_width_px": 384, "render_height_px": 560, "raster_height_px": 560, "paper_height_px": 560, "nominal_width_mm":50, "nominal_height_mm":70},

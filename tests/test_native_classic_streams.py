@@ -15,7 +15,8 @@ from timiniprint.devices import BluetoothEndpoint, BluetoothTarget, PrinterCatal
 from timiniprint.devices.profiles import StreamProfile
 from timiniprint.printing.connected import connect_printer
 from timiniprint.printing.runtime.base import RuntimeController
-from timiniprint.protocol import ProtocolJob, ProtocolReplyExpectation, ProtocolStep
+from timiniprint.protocol import PrinterProtocol, ProtocolJob, ProtocolReplyExpectation, ProtocolStep
+from timiniprint.raster import PixelFormat, RasterBuffer, RasterSet
 from timiniprint.transport.bluetooth.adapters import macos_iobluetooth, windows_winrt
 from timiniprint.transport.bluetooth.backend import SppBackend
 from timiniprint.transport.bluetooth.connector import BleakBluetoothConnection
@@ -203,14 +204,14 @@ class NativeClassicFixtures:
 
 
 class NativeClassicStreamTests(NativeClassicFixtures, unittest.IsolatedAsyncioTestCase):
-    async def connect(self, sock):
+    async def connect(self, sock, *, profile="x6h", name="X6H"):
         backend = SppBackend()
         self.stack.enter_context(patch("timiniprint.transport.bluetooth.backend._select_adapter",
                                        return_value=_ClassicAdapter(sock)))
-        await backend.connect(DeviceInfo("X6H", "AA:BB:CC:DD:EE:FF"))
+        await backend.connect(DeviceInfo(name, "AA:BB:CC:DD:EE:FF"))
         self.addAsyncCleanup(backend.disconnect)
-        endpoint = BluetoothEndpoint("X6H", "AA:BB:CC:DD:EE:FF")
-        device = PrinterCatalog.load().device_from_profile("x6h").with_transport_target(
+        endpoint = BluetoothEndpoint(name, "AA:BB:CC:DD:EE:FF")
+        device = PrinterCatalog.load().device_from_profile(profile).with_transport_target(
             BluetoothTarget(endpoint, None, endpoint.address, "[classic]"),
         )
         device = device.with_print_profile(replace(device.profile, stream=StreamProfile(2, 0)))
@@ -245,6 +246,28 @@ class NativeClassicStreamTests(NativeClassicFixtures, unittest.IsolatedAsyncioTe
 
     async def test_macos_payload_steps_queries_and_passive_replies(self):
         await self.exercise(self.macos)
+
+    async def test_peripage_sd_job_survives_windows_and_macos_native_streams(self):
+        device = PrinterCatalog.load().device_from_model("peripage_a40_sd")
+        job = PrinterProtocol(device).build_job(
+            RasterSet.from_single(RasterBuffer([1, 0, 0, 0, 0, 0, 0, 1], 8, PixelFormat.BW1)),
+            is_text=False,
+        )
+        expected = bytes.fromhex(
+            "10fffe01 000000000000000000000000 10ff100003 "
+            "1d763000 0100 0100 81 1b4a50 10fffe45"
+        )
+        for factory in (self.winrt, self.macos):
+            with self.subTest(platform=factory.__name__):
+                sock, native, _ = factory()
+                printer, _ = await self.connect(sock, profile="peripage_a40_sd", name="PPG_A40_ABCD")
+                try:
+                    # The device sends no reply: this profile must not require one.
+                    await asyncio.wait_for(printer.send_job(job), timeout=2)
+                    self.assertEqual(b"".join(native.sent), expected)
+                finally:
+                    await printer.disconnect()
+                self.assertTrue(native.closed)
 
     async def flow(self, factory, *, steps=False):
         sock, native, feed = factory()
