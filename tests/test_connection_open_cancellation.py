@@ -1,5 +1,6 @@
 """Cancellation must stop fallback without abandoning in-flight native I/O."""
 import asyncio
+import sys
 import threading
 from unittest.mock import Mock, patch
 
@@ -41,8 +42,17 @@ def test_cancellation_stops_later_native_opens_but_waits_for_current_call(phase,
         backend = SppBackend()
         attempts = [DeviceInfo("test", "AA", transport=transport)
                     for transport in (DeviceTransport.CLASSIC, DeviceTransport.BLE)]
+        cancellations = []
+
+        async def connect():
+            try:
+                await backend.connect_attempts(attempts)
+            except asyncio.CancelledError as error:
+                cancellations.append(error)
+                raise
+
         with patch("timiniprint.transport.bluetooth.backend._select_adapter", return_value=adapter) as select:
-            task = asyncio.create_task(backend.connect_attempts(attempts))
+            task = asyncio.create_task(connect())
             try:
                 await asyncio.wait_for(entered.wait(), 2)
                 task.cancel()
@@ -60,7 +70,13 @@ def test_cancellation_stops_later_native_opens_but_waits_for_current_call(phase,
         assert socket.connect.call_count == (1 if phase == "connect" else 0)
         assert adapter.create_socket.call_count == (1 if phase in {"creation", "connect"} else 0)
         assert not backend.is_connected()
-        assert ConnectionCleanupError.is_cause_of(caught.value) is cleanup_fails
+        assert len(cancellations) == 1
+        assert ConnectionCleanupError.is_cause_of(cancellations[0]) is cleanup_fails
+        if cleanup_fails:
+            assert str(cancellations[0].__cause__.__cause__.__cause__) == "hidden close failed"
+        # Older asyncio Tasks may replace the cancellation at the awaiter.
+        if sys.version_info >= (3, 11):
+            assert ConnectionCleanupError.is_cause_of(caught.value) is cleanup_fails
         if phase in {"creation", "connect"}:
             socket.close.assert_called_once()
     asyncio.run(run())

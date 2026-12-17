@@ -274,9 +274,11 @@ async def connect_printer(
 
     On preparation failure or cancellation, close the connection and re-raise
     the original error. Failed cleanup remains visible through a
-    ConnectionCleanupError cause. Caller cancellation during cleanup takes
-    precedence over the preparation error. On success, the caller owns cleanup
-    (use ``async with``).
+    ConnectionCleanupError cause. On Python 3.9/3.10, awaiting a separately
+    created cancelled Task may lose that cause; same-task callers can inspect
+    it before cancellation crosses the task boundary. Caller cancellation during
+    cleanup takes precedence over the preparation error. On success, the caller
+    owns cleanup (use ``async with``).
     """
     if device.preparation_recipe is not None:
         if controller is not None:

@@ -17,6 +17,8 @@ class ConnectionCleanupError(RuntimeError):
     cause; this marker's cause retains the actual cleanup exception. Stop
     reconnecting rather than interpreting any chained exception as unsafe
     cleanup. A successful disconnect is not implied by the operation failing.
+    Python 3.9/3.10 may lose the cause when a cancelled Task is awaited;
+    inspect it within the operation task if that diagnostic is needed.
     """
 
     def __init__(self, error: BaseException) -> None:
