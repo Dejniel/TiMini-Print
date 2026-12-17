@@ -79,20 +79,21 @@ def test_continuous_media_does_not_acquire_a_fixed_height_limit(catalog, model, 
 
 
 @pytest.mark.parametrize("streaming", [False, True])
-def test_hp6_c_merged_text_obeys_the_selected_label_height(catalog, monkeypatch, streaming):
+def test_hp6_c_merged_text_obeys_the_selected_label_height(catalog, monkeypatch, tmp_path, streaming):
     device = selected_paper(catalog, "xeasylabel_hp6_c", "xeasy_96_bm1_tag_14x22")
     settings = PrintSettings(image_mode="threshold")
-    renderer = DocumentRenderer(text_loader=lambda _: "line\n" * 100)
-    plan = renderer.plan_document(RenderDocument("memory.txt"), device, settings)
+    source = tmp_path / "memory.txt"
+    source.write_text("line\n" * 100, encoding="utf-8")
+    renderer = DocumentRenderer()
+    plan = renderer.plan_document(RenderDocument(str(source)), device, settings)
     assert plan.page_count > 1
     assert PrinterProtocol(device).requires_contiguous_raster_for_continuous_pages()
     builder = PrintJobBuilder(device, settings, document_renderer=renderer)
-    monkeypatch.setattr("timiniprint.printing.builder.os.path.isfile", lambda _: True)
     encode = Mock(side_effect=AssertionError("Merged label overflow must fail before protocol encoding"))
     monkeypatch.setattr(PrinterProtocol, "build_job", encode)
     with pytest.raises(ValueError, match="exceeds paper raster height"):
         if streaming:
-            list(builder.iter_page_jobs("memory.txt"))
+            list(builder.iter_page_jobs(str(source)))
         else:
-            builder.build_from_file("memory.txt")
+            builder.build_from_file(str(source))
     encode.assert_not_called()
