@@ -27,7 +27,7 @@ I bought a Chinese mini printer and could not find any decent desktop software t
 I mainly test TiMini Print on Ubuntu-like systems and Android. Windows and macOS builds are available too, but if something breaks there, please report it or submit a fix :P
 
 ## Build from source
-- Python 3.8+
+- Python 3.9+
 - `pip install -r requirements.txt`
   - Windows + Python 3.13+: installing `winsdk` may require building binaries during download
   - (optional, GUI only) if `tkinter` is missing, install it from your system packages:

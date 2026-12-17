@@ -14,12 +14,6 @@ from timiniprint.transport.bluetooth.backend import SppBackend
 from timiniprint.transport.bluetooth.types import DeviceInfo
 from timiniprint.transport.serial import SerialConnector
 
-# Before Python 3.11, awaiting a cancelled task raises a fresh CancelledError,
-# so a cleanup marker chained inside the task is invisible to its awaiter.
-_CAUSE_LOST_ACROSS_TASKS = pytest.mark.xfail(
-    sys.version_info < (3, 11), reason="CancelledError cause is dropped at task boundaries", strict=True,
-)
-
 
 @pytest.mark.parametrize("wrapped", [False, True])
 def test_cleanup_marker_is_recognized_through_explicit_cause_wrappers(wrapped):
@@ -105,7 +99,7 @@ def test_ble_fallback_does_not_open_another_socket_after_failed_cleanup():
     fallback.connect.assert_not_called()
 
 
-@pytest.mark.parametrize("close_fails", [False, pytest.param(True, marks=_CAUSE_LOST_ACROSS_TASKS)])
+@pytest.mark.parametrize("close_fails", [False, True])
 @pytest.mark.parametrize("cancel_twice", [False, True])
 def test_caller_cancellation_during_cleanup_remains_primary(close_fails, cancel_twice):
     async def run():
@@ -122,8 +116,17 @@ def test_caller_cancellation_during_cleanup_remains_primary(close_fails, cancel_
 
         connection.disconnect.side_effect = close
         device = PrinterCatalog.load().device_from_profile("x6h")
+        cancellations = []
+
+        async def connect():
+            try:
+                await connect_printer(device, connector)
+            except asyncio.CancelledError as error:
+                cancellations.append(error)
+                raise
+
         with patch("timiniprint.printing.connected.prepare_connection_runtime", side_effect=ValueError("setup failed")):
-            task = asyncio.create_task(connect_printer(device, connector))
+            task = asyncio.create_task(connect())
             try:
                 await asyncio.wait_for(closing.wait(), 1)
                 task.cancel()
@@ -138,8 +141,14 @@ def test_caller_cancellation_during_cleanup_remains_primary(close_fails, cancel_
             finally:
                 release.set()
                 await asyncio.gather(task, return_exceptions=True)
-        assert ConnectionCleanupError.is_cause_of(caught.value) is close_fails
+        assert len(cancellations) == 1
+        assert ConnectionCleanupError.is_cause_of(cancellations[0]) is close_fails
         if close_fails:
-            assert caught.value.__cause__.__cause__ is failure
+            assert cancellations[0].__cause__.__cause__ is failure
+        # Older asyncio Tasks may replace the cancellation at the awaiter.
+        if sys.version_info >= (3, 11):
+            assert ConnectionCleanupError.is_cause_of(caught.value) is close_fails
+            if close_fails:
+                assert caught.value.__cause__.__cause__ is failure
         connection.disconnect.assert_awaited_once()
     asyncio.run(run())

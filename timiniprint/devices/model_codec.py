@@ -9,7 +9,7 @@ T = TypeVar("T")
 _UNION_ORIGINS = {Union}
 try:
     from types import UnionType
-except ImportError:  # Python 3.8 and 3.9
+except ImportError:  # Python 3.9
     pass
 else:
     _UNION_ORIGINS.add(UnionType)

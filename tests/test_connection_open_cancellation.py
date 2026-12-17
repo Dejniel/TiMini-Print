@@ -12,17 +12,10 @@ from timiniprint.transport.bluetooth.adapters.adapter_fallback import _FallbackS
 from timiniprint.transport.bluetooth.backend import SppBackend
 from timiniprint.transport.bluetooth.types import DeviceInfo, DeviceTransport
 
-# Before Python 3.11, awaiting a cancelled task raises a fresh CancelledError,
-# so a cleanup marker chained inside the task is invisible to its awaiter.
-_CAUSE_LOST_ACROSS_TASKS = pytest.mark.xfail(
-    sys.version_info < (3, 11), reason="CancelledError cause is dropped at task boundaries", strict=True,
-)
-
 
 @pytest.mark.parametrize("phase,open_fails,cleanup_fails", [
     ("pairing", False, False), ("discovery", False, False), ("creation", False, False),
-    ("connect", False, False), ("connect", True, False),
-    pytest.param("connect", True, True, marks=_CAUSE_LOST_ACROSS_TASKS),
+    ("connect", False, False), ("connect", True, False), ("connect", True, True),
 ])
 def test_cancellation_stops_later_native_opens_but_waits_for_current_call(phase, open_fails, cleanup_fails):
     async def run():
@@ -49,8 +42,17 @@ def test_cancellation_stops_later_native_opens_but_waits_for_current_call(phase,
         backend = SppBackend()
         attempts = [DeviceInfo("test", "AA", transport=transport)
                     for transport in (DeviceTransport.CLASSIC, DeviceTransport.BLE)]
+        cancellations = []
+
+        async def connect():
+            try:
+                await backend.connect_attempts(attempts)
+            except asyncio.CancelledError as error:
+                cancellations.append(error)
+                raise
+
         with patch("timiniprint.transport.bluetooth.backend._select_adapter", return_value=adapter) as select:
-            task = asyncio.create_task(backend.connect_attempts(attempts))
+            task = asyncio.create_task(connect())
             try:
                 await asyncio.wait_for(entered.wait(), 2)
                 task.cancel()
@@ -68,7 +70,13 @@ def test_cancellation_stops_later_native_opens_but_waits_for_current_call(phase,
         assert socket.connect.call_count == (1 if phase == "connect" else 0)
         assert adapter.create_socket.call_count == (1 if phase in {"creation", "connect"} else 0)
         assert not backend.is_connected()
-        assert ConnectionCleanupError.is_cause_of(caught.value) is cleanup_fails
+        assert len(cancellations) == 1
+        assert ConnectionCleanupError.is_cause_of(cancellations[0]) is cleanup_fails
+        if cleanup_fails:
+            assert str(cancellations[0].__cause__.__cause__.__cause__) == "hidden close failed"
+        # Older asyncio Tasks may replace the cancellation at the awaiter.
+        if sys.version_info >= (3, 11):
+            assert ConnectionCleanupError.is_cause_of(caught.value) is cleanup_fails
         if phase in {"creation", "connect"}:
             socket.close.assert_called_once()
     asyncio.run(run())
