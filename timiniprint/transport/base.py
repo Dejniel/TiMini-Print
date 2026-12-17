@@ -121,6 +121,16 @@ class ControlConnection(Protocol):
 class RuntimeProbeConnection(ControlConnection, PrinterConnection, Protocol):
     """Print connection extension owning a prepared runtime controller."""
 
+    async def check_connection(self) -> None:
+        """Raise a known transport failure or closed-connection error, without I/O.
+
+        Does not probe the printer, wait for an ACK or prove physical readiness.
+        Repository transports provide this extension independently of reply
+        support. Minimal external PrinterConnection implementations may omit it;
+        those cannot report connection loss during idle completion waits.
+        """
+        ...
+
     async def attach_runtime_controller(
         self,
         runtime_controller: object,

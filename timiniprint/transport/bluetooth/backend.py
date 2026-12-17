@@ -100,6 +100,22 @@ class SppBackend:
     def is_connected(self) -> bool:
         return self._connected
 
+    async def check_connection(self) -> None:
+        """Check stored transport state, independent of printer reply support."""
+        await run_blocking(self._check_connection_blocking)
+
+    def _check_connection_blocking(self) -> None:
+        with self._lock:
+            if self._transport == DeviceTransport.CLASSIC:
+                self._classic_runtime_session.check_error()
+            if self._sock is None or not self._connected:
+                raise ConnectionError("Bluetooth connection is closed")
+            check = getattr(self._sock, "check_connection", None)
+            if callable(check):
+                check()
+            if self._classic_receive_hub is not None:
+                self._classic_receive_hub.check_error()
+
     @property
     def transport(self) -> DeviceTransport | None:
         """Active transport, including fallback; None once the link is unusable."""

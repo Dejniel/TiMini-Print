@@ -19,6 +19,16 @@ class RuntimeConnectionSession:
             or self.can_wait_for_notification()
         )
 
+    async def check_connection(self) -> None:
+        """Check known transport state when the connection exposes that extension.
+
+        Minimal send-only connectors cannot report failures during idle waits.
+        This never substitutes a write, printer reply or active health probe.
+        """
+        check = getattr(self._connection, "check_connection", None)
+        if callable(check):
+            await check()
+
     async def attach_runtime_controller(self, runtime_controller, *, timeout: float) -> None:
         attach_runtime_controller = getattr(self._connection, "attach_runtime_controller", None)
         if not callable(attach_runtime_controller):

@@ -235,6 +235,13 @@ class _BleakSocket:
             )
             raise RuntimeError(f"BLE write failed ({detail}): {exc}") from exc
 
+    def check_connection(self) -> None:
+        if not self._loop or self._loop.is_closed():
+            raise ConnectionError("BLE connection is closed")
+        self._loop.run_until_complete(self._transport.check_connection())
+        if not self._connected or self._client is None:
+            raise ConnectionError("BLE connection is closed")
+
     def attach_runtime_controller(self, runtime_controller, *, timeout: float = 1.0):
         if not self._connected or not self._client:
             raise RuntimeError("Not connected to BLE device")

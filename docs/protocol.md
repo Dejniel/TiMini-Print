@@ -403,8 +403,16 @@ open for setup, request/reply steps, unsolicited status and subsequent jobs
 until disconnect or context exit. Serial and Classic/SPP expose the same
 generic query/passive-reply operations to runtime controllers; adapters do not
 interpret printer commands. Classic reception is available on Linux, Windows
-and macOS, not only BLE. Serial output is drained with a bounded wait before a
-payload send returns; this is not confirmation of printer-side completion.
+and macOS, not only BLE. Repository print connections also expose
+`await check_connection()`: it raises a stored transport failure or known
+closed state without writing, querying or reconnecting. This works independently
+of notification/reply support; it is not a printer ACK or an active reachability
+test. Native disconnects must still be forwarded by the adapter. Minimal
+external send-only connections remain supported, but need this optional
+extension to report failures during idle runtime waits.
+
+Serial output is drained with a bounded wait before a payload send returns;
+this is not confirmation of printer-side completion.
 
 Use the connector for normal printing. Low-level serial construction takes a
 `SerialTarget` and an explicit `StreamProfile`, not a `PrinterDevice`;

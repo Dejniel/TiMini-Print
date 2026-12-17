@@ -386,6 +386,16 @@ class _BleakTransportSession:
         if self._connection_error is not None:
             raise self._connection_error
 
+    async def check_connection(self) -> None:
+        """Raise observed loss or missing initialization, even without notifications.
+
+        Run on this session's owning loop. Performs no GATT operation and is
+        not a printer ACK; adapters must still forward native connection loss.
+        """
+        self._raise_connection_error()
+        if self._client is None or self.bindings.write_char is None:
+            raise ConnectionError("BLE connection is not initialized")
+
     def ensure_runtime_stopped(self) -> None:
         """Do not release native resources while runtime cleanup is incomplete."""
         if self._runtime_controller is not None or self._disconnected_runtime_task is not None:

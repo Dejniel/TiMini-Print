@@ -55,6 +55,10 @@ class BleakBluetoothConnection:
     async def attach_runtime_controller(self, runtime_controller, *, timeout: float = 1.0) -> None:
         await self._backend.attach_runtime_controller(runtime_controller, timeout=timeout)
 
+    async def check_connection(self) -> None:
+        """Raise observed transport errors without sending or waiting for replies."""
+        await self._backend.check_connection()
+
     def can_send_control_packet(self) -> bool:
         return self._backend.can_send_control_packet()
 

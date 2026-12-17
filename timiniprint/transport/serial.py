@@ -73,6 +73,12 @@ class SerialConnection:
     def can_wait_for_reply(self) -> bool:
         return self.can_send_control_packet()
 
+    async def check_connection(self) -> None:
+        """Raise stored stream failures or closed state; do not query the printer."""
+        self._require_open()
+        if self._hub is not None:
+            self._hub.check_error()
+
     async def attach_runtime_controller(self, runtime_controller, *, timeout: float = 1.0) -> None:
         if runtime_controller is not None and self._data_observer is not None:
             raise RuntimeError("Serial observer and printer runtime cannot share receive ownership")
