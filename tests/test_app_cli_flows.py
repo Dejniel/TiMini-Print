@@ -86,6 +86,34 @@ class AppCliFlowsTests(unittest.TestCase):
         warnings.assert_not_called()
         self.assertEqual(output.getvalue(), "all licenses\n")
 
+    def test_license_export_uses_utf8_for_windows_pipes_only(self) -> None:
+        for platform_name, terminal, encoding in (
+            ("win32", False, "utf-8"),
+            ("win32", True, "cp1252"),
+            ("linux", False, "cp1252"),
+        ):
+            with self.subTest(platform=platform_name, terminal=terminal):
+                notice = "Copyright ©; café\n"
+                if encoding == "utf-8":
+                    notice += "Unicode notice: \ufffd 日本語\n"
+                with io.TextIOWrapper(io.BytesIO(), encoding="cp1252", newline="\n") as output:
+                    with patch.object(sys, "platform", platform_name), patch.object(
+                        output, "isatty", return_value=terminal
+                    ), patch.object(cli, "license_text", return_value=notice), contextlib.redirect_stdout(output):
+                        self.assertEqual(cli.main(["--licenses"]), 0)
+                    output.flush()
+                    self.assertEqual(output.encoding, encoding)
+                    self.assertEqual(output.buffer.getvalue(), notice.encode(encoding))
+
+    def test_windows_licenses_support_redirected_string_stream(self) -> None:
+        output = io.StringIO()
+        notice = "Unicode notice: \ufffd 日本語\n"
+        with patch.object(sys, "platform", "win32"), patch.object(
+            cli, "license_text", return_value=notice
+        ), contextlib.redirect_stdout(output):
+            self.assertEqual(cli.main(["--licenses"]), 0)
+        self.assertEqual(output.getvalue(), notice)
+
     def test_list_models_includes_origin_names(self) -> None:
         output = io.StringIO()
 

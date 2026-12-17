@@ -202,3 +202,5 @@ Please report security issues privately as described in [SECURITY.md](SECURITY.m
 # License
 
 TiMini-Print is licensed under the [Apache License 2.0](LICENSE). Copyright and attribution information is available in [NOTICE](NOTICE). Run a release binary with `--licenses`, or use the small `Licenses` link in the GUI, to see all bundled third-party notices.
+
+On Windows, redirecting `--licenses` to a file or pipe writes UTF-8 so that Unicode notices are preserved.

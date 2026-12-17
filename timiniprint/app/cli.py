@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import io
 import json
 import os
 import platform
@@ -600,6 +601,10 @@ def _build_cli_reporter(verbose: int) -> reporting.Reporter:
 def main(argv: Optional[Sequence[str]] = None) -> int:
     args = parse_args(argv)
     if args.licenses:
+        # Windows pipes default to the ANSI code page, which cannot represent
+        # every bundled notice. Preserve Unicode when exporting license text.
+        if sys.platform == "win32" and isinstance(sys.stdout, io.TextIOWrapper) and not sys.stdout.isatty():
+            sys.stdout.reconfigure(encoding="utf-8")
         print(license_text(), end="")
         return 0
     reporter = _build_cli_reporter(args.verbose)
