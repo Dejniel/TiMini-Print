@@ -1084,6 +1084,7 @@ class DevicesModelsTests(unittest.TestCase):
         expectations = {
             "CorePrint": "instaprint_ctp500_coreprint",
             "Teal Printer": "instaprint_ctp500_coreprint",
+            "Black Printer": "instaprint_ctp500_coreprint",
         }
         for name, model_key in expectations.items():
             with self.subTest(name=name):

@@ -414,6 +414,21 @@ extension to report failures during idle runtime waits.
 Serial output is drained with a bounded wait before a payload send returns;
 this is not confirmation of printer-side completion.
 
+The CTP500 recipe (`instaprint_core` / `ctp500`) has no confirmed physical
+completion reply. It uses a passive byte-count-based drain estimate after a
+completed job, or before disconnecting after a successful manual feed. Failed
+or cancelled sends do not start a cleanup wait; disconnecting an active send
+aborts that scope instead of starting a parallel drain. Concurrent CTP500
+sends on one connection are rejected, not interleaved.
+
+The 12 KiB buffer estimate, 2 KiB/s rate and one-second margin, capped at seven
+seconds, come from [one CTP500BL hardware report](https://github.com/Dejniel/TiMini-Print/pull/52),
+not firmware-reported capacity or an ACK. Optional passive reply observation
+detects transport errors but never treats arbitrary bytes as completion.
+Stored transport state is checked before and after the wait, including
+write-only BLE; fallback sleep is not interrupted immediately by link loss.
+BLE pacing is 70 ms per chunk of up to 180 bytes for this recipe only.
+
 Use the connector for normal printing. Low-level serial construction takes a
 `SerialTarget` and an explicit `StreamProfile`, not a `PrinterDevice`;
 `SerialConnector.connect(device)` supplies those existing device settings.
