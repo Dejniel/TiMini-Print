@@ -67,6 +67,13 @@ class BleTransportProfileTests(unittest.TestCase):
                     values,
                 )
 
+    def test_ctp500_pacing_is_scoped_to_its_recipe(self) -> None:
+        for variant in (None, "ctp500"):
+            profile = get_ble_transport_profile(ProtocolFamily.INSTAPRINT_CORE, protocol_variant=variant)
+            self.assertEqual((profile.standard_chunk_cap, profile.standard_write_delay_ms), (180, 70))
+        other = get_ble_transport_profile(ProtocolFamily.INSTAPRINT_CORE, protocol_variant="other")
+        self.assertEqual(other.standard_write_delay_ms, 10)
+
     def test_v5x_bulk_and_flow_settings_are_transport_mechanics_only(self) -> None:
         v5x = get_ble_transport_profile(ProtocolFamily.V5X)
         self.assertIsNotNone(v5x.bulk_write)

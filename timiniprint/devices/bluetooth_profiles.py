@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from typing import Optional, Tuple
 
 from ..protocol.family import ProtocolFamily
@@ -129,10 +129,9 @@ _PROFILES = {
         standard_chunk_cap=180,
         standard_write_delay_ms=10,
     ),
-    # No BLE flow control; stay below the ~3.7 KB/s the print head consumes.
     ProtocolFamily.INSTAPRINT_CORE: BleTransportProfile(
         standard_chunk_cap=180,
-        standard_write_delay_ms=70,
+        standard_write_delay_ms=10,
     ),
     ProtocolFamily.FUNNY_LX: BleTransportProfile(
         preferred_service_uuid="0000ffe6-0000-1000-8000-00805f9b34fb",
@@ -160,6 +159,10 @@ def get_ble_transport_profile(
     *, protocol_variant: str | None = None,
 ) -> BleTransportProfile:
     family = ProtocolFamily.from_value(protocol_family)
+    if family is ProtocolFamily.INSTAPRINT_CORE and protocol_variant in (None, "ctp500"):
+        # CTP500 has no confirmed BLE flow control. Pace only this recipe,
+        # rather than imposing a single unit's timing on another dialect.
+        return replace(_PROFILES[family], standard_write_delay_ms=70)
     if family is ProtocolFamily.PHOMEMO_ESC and (protocol_variant or "").startswith("printmaster_"):
         return _PRINTMASTER_ESC_TRANSPORT_PROFILE
     return _PROFILES.get(family, _FALLBACK_PROFILE)

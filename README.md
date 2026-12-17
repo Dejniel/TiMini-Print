@@ -105,7 +105,7 @@ python3 timiniprint_gui.py
 
 # Notes
 - On first Classic connection on Windows/macOS, the system may request pairing confirmation
-- On macOS, a BLE connection can time out if it starts within a few seconds of the previous session, while the printer is not yet advertising again; when the printer also supports Classic, the connection falls back to it automatically
+- CTP500BL hardware testing on macOS found that BLE advertising can resume slowly after disconnect, causing an immediate reconnect to time out. When Classic is also available, the existing connection plan can fall back to it.
 
 ## Library integration
 If you want to build your own integration instead of using only the bundled GUI or CLI, start with [docs/protocol.md](docs/protocol.md). It is the practical first-steps guide to resolving a `PrinterDevice`, connecting it, and printing through `ConnectedPrinter`. For package boundaries, continue with [docs/architecture.md](docs/architecture.md). For model/profile JSON data, read [docs/catalog.md](docs/catalog.md).
