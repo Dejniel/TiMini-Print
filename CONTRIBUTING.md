@@ -14,9 +14,13 @@ Install test dependencies with `python -m pip install -r requirements.txt pytest
 Run the full suite with `python -m pytest -q tests`, or pass a specific test file
 for a focused check. Pytest runs both the unittest-based and function-based tests.
 
-Release builds use Python 3.12 on Windows/macOS and the Ubuntu 22.04 system
-Python 3.10 on Linux to preserve native Bluetooth socket support. Release-only
-native dependency constraints select versions with verified license texts;
+Release builds use Python 3.12 on every platform. On Linux, CPython 3.12.16 is
+built from checksum-verified official sources on Ubuntu 22.04, with Bluetooth
+headers and Tk installed. This preserves the glibc 2.35 baseline without losing
+native RFCOMM support. The compiled interpreter is cached separately for each
+architecture; release tests and CLI/GUI builds use the same setup action.
+Its source version and checksum are pinned in `tools/build_linux_python.sh`.
+Release-only native dependency constraints select versions with verified license texts;
 they do not narrow the source/library ranges in `requirements.txt`.
 
 ## Rights and source material

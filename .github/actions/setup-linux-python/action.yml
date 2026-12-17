@@ -1,0 +1,50 @@
+name: Set up Linux release Python
+description: Build and cache CPython with native Bluetooth and Tk on Ubuntu 22.04
+runs:
+  using: composite
+  steps:
+    - name: Install native build and runtime dependencies
+      shell: bash
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y --no-install-recommends \
+          build-essential pkg-config curl ca-certificates xz-utils \
+          libbluetooth-dev tk-dev libssl-dev zlib1g-dev libbz2-dev \
+          libreadline-dev libsqlite3-dev libffi-dev liblzma-dev \
+          libgdbm-dev libgdbm-compat-dev libncursesw5-dev uuid-dev xvfb xauth xdotool
+
+    - name: Restore compiled interpreter
+      id: python-cache
+      uses: actions/cache@v4
+      with:
+        path: ${{ runner.temp }}/timini-python
+        key: cpython-ubuntu22.04-${{ runner.arch }}-${{ hashFiles('tools/build_linux_python.sh', '.github/actions/setup-linux-python/action.yml') }}
+
+    - name: Build interpreter
+      if: steps.python-cache.outputs.cache-hit != 'true'
+      shell: bash
+      run: bash tools/build_linux_python.sh "$RUNNER_TEMP/timini-python"
+
+    - name: Create project environment and verify native support
+      shell: bash
+      run: |
+        "$RUNNER_TEMP/timini-python/bin/python3.12" -m venv .venv
+        echo "$GITHUB_WORKSPACE/.venv/bin" >> "$GITHUB_PATH"
+        xvfb-run --auto-servernum .venv/bin/python - <<'PY'
+        import bz2
+        import ctypes
+        import lzma
+        import socket
+        import sqlite3
+        import ssl
+        import sys
+        import tkinter
+
+        assert sys.version_info[:2] == (3, 12), sys.version
+        assert hasattr(socket, "AF_BLUETOOTH"), "Python lacks Bluetooth sockets"
+        assert hasattr(socket, "BTPROTO_RFCOMM"), "Python lacks RFCOMM support"
+        root = tkinter.Tk()
+        root.withdraw()
+        print(f"Verified Python {sys.version}; {ssl.OPENSSL_VERSION}; Tk {root.tk.call('info', 'patchlevel')}")
+        root.destroy()
+        PY
