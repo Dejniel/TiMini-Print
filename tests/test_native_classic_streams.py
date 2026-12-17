@@ -106,12 +106,21 @@ class _MacChannel:
         self.incoming = queue.Queue()
         self.delegate = None
         self.closed = False
+        self.opened = True
+        self.open_status = 0
+        self.detach_status = 0
         self.on_write = lambda _: None
         self.close_status = 0
         self.owner_threads = []
 
+    def isOpen(self):
+        self.owner_threads.append(threading.get_ident())
+        return self.opened and not self.closed
+
     def setDelegate_(self, delegate):
         self.owner_threads.append(threading.get_ident())
+        if delegate is None and self.detach_status:
+            return self.detach_status
         self.delegate = delegate
         return 0
 
@@ -174,8 +183,13 @@ class NativeClassicFixtures:
 
     def macos(self):
         native = _MacChannel()
+
+        def open_channel(_channel, _channel_id, delegate):
+            native.setDelegate_(delegate)
+            return native.open_status, native
+
         device = SimpleNamespace(
-            openRFCOMMChannelSync_withChannelID_delegate_=lambda *_: (0, native),
+            openRFCOMMChannelSync_withChannelID_delegate_=open_channel,
             closeConnection=lambda: 0,
         )
         sock = macos_iobluetooth._MacClassicSocket(SimpleNamespace(get_device=lambda *_, **__: device))
@@ -386,6 +400,80 @@ class NativeClassicStreamTests(NativeClassicFixtures, unittest.IsolatedAsyncioTe
         native.on_write = lambda _: feed(None)
         with self.assertRaisesRegex(ConnectionError, "peer closed"):
             await connection.query_control_packet(b"query", timeout=5, reply_complete=bool)
+
+    async def test_macos_delayed_open_replays_early_rx_on_the_channel_owner(self):
+        sock, native, feed = self.macos()
+        native.opened, native.open_status = False, 7
+        opening_polls = 0
+
+        def poll():
+            nonlocal opening_polls
+            if native.delegate is not None and not native.opened:
+                opening_polls += 1
+                if opening_polls == 1:
+                    feed(b"early")
+                if opening_polls == 3:
+                    native.opened = True
+            native.poll()
+
+        with patch.object(macos_iobluetooth, "_poll_rfcomm_run_loop", side_effect=poll):
+            _, connection = await self.connect(sock)
+            reply = await connection.wait_for_reply("early", lambda data: data == b"early", timeout=1)
+            self.assertEqual(reply, b"early")
+            self.assertEqual(opening_polls, 3)
+            await connection.disconnect()
+        self.assertEqual(len(set(native.owner_threads)), 1)
+        self.assertNotEqual(native.owner_threads[0], threading.get_ident())
+        self.assertIsNone(sock._session)
+
+    async def test_macos_cancelled_delayed_open_is_closed_on_the_channel_owner(self):
+        sock, native, _ = self.macos()
+        native.opened = False
+        entered = threading.Event()
+
+        def poll():
+            if native.delegate is not None and not native.opened:
+                entered.set()
+                # Simulate readiness arriving after cancellation, before the
+                # owner regains control and checks the shared cancellation flag.
+                sock._connect_cancel_event.wait(1)
+                native.opened = True
+            native.poll()
+
+        with patch.object(macos_iobluetooth, "_poll_rfcomm_run_loop", side_effect=poll):
+            opening = asyncio.create_task(self.connect(sock))
+            try:
+                self.assertTrue(await asyncio.get_running_loop().run_in_executor(None, entered.wait, 1))
+                opening.cancel()
+                with self.assertRaises(asyncio.CancelledError):
+                    await asyncio.wait_for(opening, 2)
+            finally:
+                opening.cancel()
+                await asyncio.gather(opening, return_exceptions=True)
+        self.assertTrue(native.closed)
+        self.assertIsNone(sock._session)
+        self.assertIsNone(sock._thread)
+        self.assertEqual(len(set(native.owner_threads)), 1)
+
+    async def test_macos_detach_retry_keeps_session_and_does_not_repeat_channel_close(self):
+        sock, native, _ = self.macos()
+        _, connection = await self.connect(sock)
+        session = sock._session
+        native.detach_status = 7
+        with patch.object(native, "closeChannel", wraps=native.closeChannel) as close:
+            try:
+                with self.assertRaisesRegex(RuntimeError, "delegate removal failed"):
+                    await connection.disconnect()
+                self.assertIs(sock._session, session)
+                self.assertTrue(native.closed)
+                self.assertIsNotNone(native.delegate)
+            finally:
+                native.detach_status = 0
+                await connection.disconnect()
+            close.assert_called_once_with()
+        self.assertIsNone(sock._session)
+        self.assertIsNone(native.delegate)
+        self.assertEqual(len(set(native.owner_threads)), 1)
 
     async def test_receive_failure_interrupts_paused_payload_and_step_jobs(self):
         paused = bytes.fromhex("51 78 AE 01 01 00 10 70 FF")

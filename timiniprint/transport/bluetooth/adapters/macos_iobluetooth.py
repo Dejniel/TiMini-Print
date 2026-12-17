@@ -4,8 +4,10 @@ import importlib
 import queue
 import threading
 import time
+from collections.abc import Callable
 from concurrent.futures import Future, TimeoutError as FutureTimeoutError
-from typing import Dict, Iterable, List, Optional
+from dataclasses import dataclass, field
+from typing import Any, Dict, Iterable, List, Optional
 
 from ..constants import SPP_UUID
 from ..types import DeviceInfo, DeviceTransport
@@ -13,6 +15,7 @@ from ..types import DeviceInfo, DeviceTransport
 _SPP_UUID_16 = 0x1101
 _RUN_LOOP_POLL_SEC = 0.01
 _CLOSE_TIMEOUT_SEC = 2.0
+_EARLY_RECEIVE_LIMIT = 65536
 
 
 def _missing_iobluetooth_message() -> str:
@@ -272,18 +275,6 @@ def _attempt_pair_with_device_pair(device) -> bool:
     return _device_is_paired(device)
 
 
-def _open_rfcomm_channel(device, channel_id: int):
-    result = device.openRFCOMMChannelSync_withChannelID_delegate_(None, int(channel_id), None)
-    status = _extract_status(result)
-    if not _status_ok(status):
-        raise RuntimeError(f"Failed to open RFCOMM channel {channel_id} (status: {status})")
-
-    channel = _extract_channel(result)
-    if channel is None:
-        raise RuntimeError("IOBluetooth did not return an RFCOMM channel object")
-    return channel
-
-
 def _rfcomm_write(channel, data: bytes) -> None:
     payload = bytearray(data)
     result = channel.writeSync_length_(payload, len(payload))
@@ -339,17 +330,101 @@ def _poll_rfcomm_run_loop() -> None:
     CFRunLoopRunInMode(kCFRunLoopDefaultMode, _RUN_LOOP_POLL_SEC, True)
 
 
+@dataclass(eq=False, repr=False)
+class _MacRfcommSession:
+    """One native channel lifetime, confined to its socket's owner thread.
+
+    A delegate belongs to this object, never to a replacement session. Retain
+    partial close progress until every native resource has been released.
+    """
+
+    device: Any
+    channel: Any = None
+    delegate: Any = None
+    channel_closed: bool = False
+    closing: bool = False
+    failure: Exception | None = None
+    early_data: bytearray = field(default_factory=bytearray)
+    on_data: Callable[[bytes], None] | None = None
+    on_error: Callable[[Exception], None] | None = None
+
+    def _accepts_callbacks(self) -> bool:
+        return (self.device is not None and not self.channel_closed
+                and not self.closing and self.failure is None)
+
+    def receive(self, data: bytes) -> None:
+        if not self._accepts_callbacks():
+            return
+        if self.on_data is not None:
+            self.on_data(data)
+        elif len(self.early_data) + len(data) <= _EARLY_RECEIVE_LIMIT:
+            self.early_data.extend(data)
+        else:
+            self.fail(BufferError("RFCOMM receive buffer overflow before receiver attachment"))
+
+    def fail(self, error: Exception) -> None:
+        if not self._accepts_callbacks():
+            return
+        self.failure = error
+        if self.on_error is not None:
+            self.on_error(error)
+
+    def require_channel(self) -> None:
+        if self.channel is None or self.channel_closed:
+            raise RuntimeError("Not connected to a Bluetooth RFCOMM channel")
+
+    def check_connection(self) -> None:
+        if self.failure is not None:
+            raise self.failure
+        self.require_channel()
+
+    def start_receive(self, on_data, on_error) -> None:
+        self.require_channel()
+        if self.on_data is not None:
+            raise RuntimeError("RFCOMM receiver already installed")
+        self.on_data, self.on_error = on_data, on_error
+        if self.early_data:
+            pending = bytes(self.early_data)
+            self.early_data.clear()
+            on_data(pending)
+        if self.failure is not None:
+            on_error(self.failure)
+
+    def stop_receive(self) -> None:
+        # Detach the logical observer, not physical channel monitoring.
+        self.on_data = self.on_error = None
+
+    def close(self) -> None:
+        self.closing = True
+        try:
+            if self.channel is not None:
+                if not self.channel_closed:
+                    _rfcomm_close(self.channel)
+                    self.channel_closed = True
+                status = self.channel.setDelegate_(None)
+                if not _status_ok(status):
+                    raise RuntimeError(f"RFCOMM delegate removal failed (status: {status})")
+                self.channel = None
+            if self.device is not None:
+                _close_device_connection(self.device)
+                self.device = None
+            self.delegate = None
+            self.stop_receive()
+            self.early_data.clear()
+        finally:
+            self.closing = False
+
+
 class _MacClassicSocket:
     def __init__(self, backend: "_MacClassicBackend") -> None:
         self._backend = backend
         self._timeout: Optional[float] = None
-        self._device = None
-        self._channel = None
-        self._delegate = None
+        self._session: _MacRfcommSession | None = None
         self._thread = None
         self._commands = queue.Queue()
         self._stopping = threading.Event()
         self._worker_error = None
+        self._connect_cancel_event: threading.Event | None = None
 
     def _start_thread(self) -> None:
         self._commands = queue.Queue()
@@ -381,13 +456,14 @@ class _MacClassicSocket:
                         except Exception as exc:
                             # Keep the native owner alive for cleanup/retry, but
                             # do not accept more device I/O after a loop fault.
-                            self._worker_error = exc
-                            if self._delegate is not None:
-                                self._delegate.on_error(exc)
+                            self._record_worker_error(exc)
         except BaseException as exc:
-            self._worker_error = exc
-            if self._delegate is not None:
-                self._delegate.on_error(exc)
+            self._record_worker_error(exc)
+
+    def _record_worker_error(self, error) -> None:
+        self._worker_error = error
+        if self._session is not None:
+            self._session.fail(error)
 
     def _run(self, operation, *, cleanup: bool = False):
         if self._thread is None or not self._thread.is_alive():
@@ -409,6 +485,9 @@ class _MacClassicSocket:
     def settimeout(self, timeout: float) -> None:
         self._timeout = timeout
 
+    def set_connect_cancel_event(self, event: threading.Event) -> None:
+        self._connect_cancel_event = event
+
     def gettimeout(self) -> Optional[float]:
         return self._timeout
 
@@ -425,50 +504,65 @@ class _MacClassicSocket:
         device = self._backend.get_device(address, allow_discovery=True, timeout=timeout)
         if device is None:
             raise RuntimeError(f"Bluetooth device not found: {address}")
-        self._device = device
+        session = self._session = _MacRfcommSession(device)
+        self._check_open_budget(deadline)
+        # A channel needs its delegate already at open, not only when a
+        # protocol controller later subscribes to the receive stream.
+        session.delegate = _new_rfcomm_delegate(session.receive, session.fail)
+        result = device.openRFCOMMChannelSync_withChannelID_delegate_(None, int(channel_id), session.delegate)
+        # Retain even a failed/late open for owner-thread cleanup.
+        session.channel = _extract_channel(result)
+        status = _extract_status(result)
+        if session.channel is None:
+            raise RuntimeError(f"IOBluetooth returned no RFCOMM channel (status: {status})")
+        # The synchronous call can return an error while the channel is still
+        # opening. Actual readiness, not that status alone, decides success.
+        while True:
+            self._check_open_budget(deadline, status=status)
+            session.check_connection()
+            if session.channel.isOpen():
+                break
+            _poll_rfcomm_run_loop()
+
+    def _check_open_budget(self, deadline: float, *, status=None) -> None:
+        if self._connect_cancel_event is not None and self._connect_cancel_event.is_set():
+            raise ConnectionAbortedError("macOS RFCOMM connection cancelled")
         if time.monotonic() >= deadline:
-            raise TimeoutError("macOS RFCOMM setup expired before channel open")
-        self._channel = _open_rfcomm_channel(device, int(channel_id))
-        if time.monotonic() >= deadline:
-            raise TimeoutError("macOS RFCOMM channel open exceeded its setup budget")
+            detail = f" (native status: {status})" if status is not None else ""
+            raise TimeoutError("macOS RFCOMM channel open exceeded its setup budget" + detail)
+
+    def _require_session(self) -> _MacRfcommSession:
+        if self._session is None:
+            raise RuntimeError("Not connected to a Bluetooth RFCOMM channel")
+        return self._session
 
     def sendall(self, data: bytes) -> None:
         self._run(lambda: self._send_native(bytes(data)))
 
+    def check_connection(self) -> None:
+        self._run(lambda: self._require_session().check_connection())
+
     def _send_native(self, data: bytes) -> None:
-        if self._channel is None:
-            raise RuntimeError("Not connected to a Bluetooth RFCOMM channel")
-        _rfcomm_write(self._channel, data)
+        session = self._require_session()
+        session.check_connection()
+        _rfcomm_write(session.channel, data)
 
     def start_receive(self, on_data, on_error) -> None:
-        def start():
-            if self._channel is None:
-                raise RuntimeError("Not connected to a Bluetooth RFCOMM channel")
-            if self._delegate is not None:
-                raise RuntimeError("RFCOMM receiver already installed")
-            self._delegate = _new_rfcomm_delegate(on_data, on_error)
-            status = self._channel.setDelegate_(self._delegate)
-            if not _status_ok(status):
-                raise RuntimeError(f"RFCOMM delegate installation failed (status: {status})")
-
-        self._run(start)
+        self._run(lambda: self._require_session().start_receive(on_data, on_error))
 
     def stop_receive(self) -> None:
         if self._thread is not None:
             self._run(self._stop_receive_native, cleanup=True)
 
     def _stop_receive_native(self) -> None:
-        if self._delegate is not None:
-            status = self._channel.setDelegate_(None)
-            if not _status_ok(status):
-                raise RuntimeError(f"RFCOMM delegate removal failed (status: {status})")
-            self._delegate = None
+        if self._session is not None:
+            self._session.stop_receive()
 
     def close(self) -> None:
         if self._thread is None:
             return
         if not self._thread.is_alive():
-            if self._channel is not None or self._device is not None:
+            if self._session is not None:
                 raise RuntimeError("macOS run loop stopped with live Bluetooth resources") from self._worker_error
             self._thread = None
             return
@@ -480,13 +574,9 @@ class _MacClassicSocket:
         self._thread = None
 
     def _close_native(self) -> None:
-        self._stop_receive_native()
-        if self._channel is not None:
-            _rfcomm_close(self._channel)
-            self._channel = None
-        if self._device is not None:
-            _close_device_connection(self._device)
-            self._device = None
+        if self._session is not None:
+            self._session.close()
+            self._session = None
 
 
 class _MacClassicBackend:
