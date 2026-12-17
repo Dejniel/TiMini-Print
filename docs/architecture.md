@@ -216,10 +216,17 @@ state. Callback exceptions are terminal stream failures, not a paper-out
 notification mechanism.
 
 macOS RFCOMM operations and delegate callbacks share a dedicated native run
-loop; WinRT reads and writes share a live asyncio loop. A macOS polling fault
-leaves its owner thread available for cleanup, not further device I/O.
-Closing stops reception before disposing native resources. Receive errors
-wake pending queries, and failed cleanup remains visible and retryable.
+loop; WinRT reads and writes share a live asyncio loop. The macOS delegate is
+installed at channel open and retained until channel teardown, independently
+of logical receiver/runtime attachment. One internal per-open session owns
+the native handles, delegate, receive state and retryable close progress;
+the socket owns the worker/command queue. Delegate callbacks reference their
+own session, never a later connection. Early bytes are bounded and replayed
+on receiver attachment; early failure or overflow rejects further writes.
+A polling fault leaves the owner thread available for cleanup, not further
+device I/O. Closing suppresses intentional close callbacks and retains close
+progress for retry. Native synchronous opening remains owned until it returns;
+deadline/cancellation checks do not abandon the native call.
 
 GATT write response is not a printer protocol ACK. If a family needs ACKs, status, or completion waits, model that as protocol steps and runtime controller behavior, not as transport adapter policy.
 
