@@ -25,8 +25,23 @@ def pad_raster(
     return RasterBuffer(pixels, width, raster.pixel_format)
 
 
-def left_pad_raster_set(rasters: RasterSet, pixels: int) -> RasterSet:
-    """Apply one wire X origin consistently to every supplied pixel format."""
+def apply_raster_x_origin(rasters: RasterSet, pixels: int) -> RasterSet:
+    """Apply one signed wire X origin to every supplied pixel format.
+
+    Positive origins prepend white pixels; negative origins clip columns off
+    the left edge. Native coordinate encoders receive nonnegative origins only.
+    """
+    if pixels < 0:
+        cropped = {}
+        for fmt, raster in rasters.rasters.items():
+            width = raster.width + pixels
+            if width <= 0:
+                raise ValueError("Raster origin clips all columns")
+            cropped[fmt] = RasterBuffer([
+                pixel for row in range(raster.height)
+                for pixel in raster.pixels[row * raster.width - pixels:(row + 1) * raster.width]
+            ], width, fmt)
+        return RasterSet(cropped)
     return RasterSet({
         fmt: pad_raster(raster, left=pixels,
                         fill=0 if fmt in (PixelFormat.BW1, PixelFormat.GRAY4) else 255)

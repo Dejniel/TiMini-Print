@@ -181,10 +181,13 @@ class PaperPreset:
     including top padding; ``max_height_px`` is a recipe-specific sheet limit.
     Neither height is a generic command to calibrate physical label pitch.
     ``raster_width_px`` optionally fixes the final raster width independently
-    of the protocol-side paper width. Content must fit; it is never cropped.
+    of the protocol-side paper width. Content must fit except for explicit
+    negative origins, which crop pixels outside the leading canvas edges.
     ``left_padding_px=None`` centers content automatically; an integer sets an
     explicit horizontal origin (zero means left). ``raster_width_px`` includes
     that origin; remaining white space is derived, not another setting.
+    Negative ``left_padding_px`` or ``top_padding_px`` denote a calibrated
+    origin before the canvas and clip that many columns or rows, respectively.
     ``paper_height_px`` keeps paper/label length (excluding its gap) separate
     from the printable height; it does not change raster sizing.
 
@@ -233,6 +236,8 @@ class PaperPreset:
             raise ValueError("standard_format must be a non-empty identifier or None")
         if self.left_padding_px is not None and type(self.left_padding_px) is not int:
             raise ValueError("left_padding_px must be an integer or None")
+        if type(self.top_padding_px) is not int:
+            raise ValueError("top_padding_px must be an integer")
         if not self.key:
             raise ValueError("paper preset requires key")
         if not self.label:
@@ -245,8 +250,6 @@ class PaperPreset:
             "paper_width_px",
             "render_width_px",
             "render_height_px",
-            "left_padding_px",
-            "top_padding_px",
             "max_height_px",
             "raster_height_px",
             "raster_width_px",
@@ -261,6 +264,10 @@ class PaperPreset:
             raise ValueError(f"paper preset {self.key} render_width_px must be greater than zero")
         if self.render_height_px == 0:
             raise ValueError(f"paper preset {self.key} render_height_px must be greater than zero")
+        if self.render_width_px + (self.left_padding_px or 0) <= 0:
+            raise ValueError(f"paper preset {self.key} horizontal origin clips all content")
+        if self.render_height_px is not None and self.render_height_px + self.top_padding_px <= 0:
+            raise ValueError(f"paper preset {self.key} vertical origin clips all content")
         if self.raster_height_px == 0:
             raise ValueError(f"paper preset {self.key} raster_height_px must be greater than zero")
         if self.paper_height_px is not None and (

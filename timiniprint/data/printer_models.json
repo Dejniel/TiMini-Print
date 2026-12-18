@@ -75,8 +75,8 @@
   {
     "model_key": "funprint_v5x_gray_label",
     "additional_paper_presets": [
-      "v5x_tag_40x20", "v5x_tag_50x15", "v5x_tag_50x70",
-      "v5x_tag_50x30"
+      "v5x_label_v2_40x20", "v5x_label_v2_50x15", "v5x_label_v2_50x70",
+      "v5x_label_v2_50x30"
     ],
     "profile_key": "v5x",
     "protocol_override": {

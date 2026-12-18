@@ -183,6 +183,7 @@ def apply_paper_layout_to_raster_set(raster_set: RasterSet, paper: ResolvedPaper
     )
     if (
         (layout.width, layout.height) == (raster_set.width, raster_set.height)
+        and not any((layout.left_padding, layout.right_padding, layout.top_padding, layout.bottom_padding))
         and not paper.mirror_horizontal
     ):
         return raster_set
@@ -210,6 +211,9 @@ def _pad_raster_buffer(
     top_padding: int,
     bottom_padding: int,
 ) -> RasterBuffer:
+    if top_padding < 0:
+        raster = raster.slice_rows(-top_padding, raster.height + top_padding)
+        top_padding = 0
     white = _white_pixel_for_format(raster.pixel_format)
     final_width = raster.width + left_padding + right_padding
     padded: list[int] = [white] * (final_width * top_padding)

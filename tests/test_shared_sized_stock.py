@@ -17,7 +17,7 @@ def catalog():
     ("QIRUI_Q1_1234", "luck_qirui_q1", "luck_label_50x15_384r_203dpi", (384, 120)),
     ("QIRUI_Q2_1234", "luck_qirui_q2", "luck_label_50x15_576r_300dpi", (576, 180)),
     ("MXW01", "v5x", "v5x_tag_50x15", (384, 120)),
-    ("BH03", "funprint_v5x_gray_label", "v5x_tag_50x15", (384, 120)),
+    ("BH03", "funprint_v5x_gray_label", "v5x_label_v2_50x15", (382, 112)),
 ])
 def test_detected_model_adds_sized_stock_without_changing_default(catalog, name, model, paper, canvas):
     device = next(device for device in catalog.detection_devices(name) if device.model_key == model)

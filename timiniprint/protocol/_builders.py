@@ -13,7 +13,7 @@ from .commands import (
 )
 from .encoding import build_line_packets
 from .families import PrintJobRequest, get_protocol_behavior
-from .families.bitmap import left_pad_raster_set
+from .families.bitmap import apply_raster_x_origin
 from .family import ProtocolFamily
 from .plan import ProtocolPlan
 from .runtime import RuntimePrintCapabilities
@@ -25,8 +25,10 @@ def _build_family_job(request: PrintJobRequest) -> ProtocolPlan | None:
     behavior = get_protocol_behavior(request.protocol_family)
     if behavior.job_builder is None:
         return None
-    if request.left_padding_pixels and not behavior.handles_raster_x_offset_for(request.protocol_variant):
-        request = replace(request, raster_set=left_pad_raster_set(
+    if request.left_padding_pixels < 0 or (
+        request.left_padding_pixels and not behavior.handles_raster_x_offset_for(request.protocol_variant)
+    ):
+        request = replace(request, raster_set=apply_raster_x_origin(
             request.raster_set, request.left_padding_pixels), left_padding_pixels=0)
     return behavior.job_builder(request)
 

@@ -248,8 +248,8 @@ A `PaperPreset` contains:
 - optional `render_height_px`: fixed content area height; taller pages are scaled to fit and text pagination uses this height
 - optional `raster_height_px`: exact final raster height; shorter output is padded with white rows at the trailing edge
 - optional `raster_width_px`: exact final raster width including any explicit left offset, independent of protocol paper width; oversized raw rasters are rejected, not cropped
-- optional `left_padding_px`: `null`/omitted for automatic centering, `0` for a left-origin content area, or a positive integer for its offset
-- optional `top_padding_px`: leading blank raster rows reserved before rendered content
+- optional `left_padding_px`: `null`/omitted for automatic centering; otherwise a signed content origin (zero is left, positive adds white columns, negative clips columns off the left edge)
+- optional `top_padding_px`: signed vertical content origin; positive reserves leading white rows and negative clips rows off the top edge
 - optional `mirror_horizontal`: mirror the complete paper raster before protocol encoding
 - optional `rotation_degrees`: clockwise source rotation; one of `0`, `90`, `180`, or `270`
 - optional `dither_mode`: paper-specific raster dithering recipe
@@ -283,7 +283,13 @@ Printer-config v3 distinguishes `null` from `0`. Only the current schema is
 accepted; older configurations are rejected, not migrated. Rendering has no
 legacy alignment mode.
 
-`render_height_px` and `raster_height_px` model different stages. The first constrains file/text rendering. The second describes the final raster sent to the protocol builder. When both are present, `render_height_px + top_padding_px` must not exceed `raster_height_px`. Remaining rows are padded at the trailing edge. A raw raster that does not fit together with its leading padding is rejected instead of being cropped.
+`render_height_px` and `raster_height_px` model different stages. The first constrains file/text rendering. The second describes the final raster sent to the protocol builder. When both are present, `render_height_px + top_padding_px` must not exceed `raster_height_px`. Remaining rows are padded at the trailing edge. Oversized content is rejected; only an explicit negative recipe origin permits leading-edge clipping. Positive and automatic placement retain their existing behavior.
+
+BH03 uses separate `v5x_label_v2_*` recipes for its calibrated content widths
+and signed origins. Their content-height limits describe the nominal-aspect
+label canvas, not the physical label pitch. Physical stock dimensions remain
+separate metadata, and the final V5X raster stays 384 dots wide. Ordinary V5X
+models keep their existing `v5x_tag_*` recipes.
 
 Paper mirroring and rotation are rendering/layout operations, not image-codec flags. The paper rotation is combined with the user's optional 90-degree rotation before rasterization. File previews and file printing receive the same transform. Callers that build jobs from an already prepared `RasterSet` receive paper mirroring from the printing layer, but the raster is otherwise assumed to have its intended orientation already.
 

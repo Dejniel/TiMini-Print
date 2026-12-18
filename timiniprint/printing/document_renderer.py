@@ -359,6 +359,7 @@ class DocumentRenderer:
         if (
             image is page.image
             and (layout.width, layout.height) == image.size
+            and not any((layout.left_padding, layout.right_padding, layout.top_padding, layout.bottom_padding))
             and not paper.mirror_horizontal
         ):
             return page, preview_canvas
