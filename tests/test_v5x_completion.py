@@ -117,7 +117,7 @@ class V5XWaitForCompletionTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_never_sends_anything(self) -> None:
         # wait_for_completion must be purely passive: it must not expose/use any
-        # send path (polling 0xA3 would feed paper). _FakeSession has no send_*.
+        # send path or extra status polls. _FakeSession has no send_*.
         controller = _fast_controller()
         session = _FakeSession([None])
         await controller.wait_for_completion(session, timeout=1.0)  # must not raise

@@ -2,6 +2,8 @@ from __future__ import annotations
 
 import asyncio
 import time
+from contextlib import asynccontextmanager
+from threading import RLock
 from dataclasses import dataclass, field
 from typing import Optional
 
@@ -56,6 +58,8 @@ class _V5XSessionState:
     pending_command_acks: set[int] = field(default_factory=set)
     seen_command_acks: set[int] = field(default_factory=set)
     await_connect_info: bool = False
+    printing: bool = False
+    job_error: tuple[int, int] | None = None
 
 
 class V5XRuntimeController(RuntimeController):
@@ -63,8 +67,8 @@ class V5XRuntimeController(RuntimeController):
     # several seconds after the last byte is sent. Closing the BLE link before it
     # finishes truncates the output. After a job we hold the link and wait for the
     # printer to go quiet/idle, then a short grace, before allowing disconnect.
-    # NB: never poll 0xA3 to elicit status — that opcode moves paper; the printer
-    # streams 0xA1 status frames on its own while printing, so we only listen.
+    # Completion remains passive; B2-triggered A3 status polls are a separate
+    # exchange, not a prerequisite for unsolicited A1 completion status.
     _COMPLETION_QUIET_S: float = 3.0
     _COMPLETION_GRACE_S: float = 3.0
     _COMPLETION_MAX_S: float = 60.0
@@ -77,6 +81,46 @@ class V5XRuntimeController(RuntimeController):
         """Configure optional startup B1; job waits and notifications stay active."""
         self._query_connect_info = query_connect_info
         self._state = _V5XSessionState()
+        self._job_lock = RLock()
+
+    @asynccontextmanager
+    async def job_scope(self, session, job, *, timeout: float):
+        with self._job_lock:
+            self._raise_printer_error()
+            self._state.job_error = None
+            self._state.printing = True
+        try:
+            yield
+            self._raise_printer_error()
+        except (TimeoutError, asyncio.TimeoutError):
+            self._raise_printer_error()
+            raise
+        finally:
+            with self._job_lock:
+                self._state.printing = False
+                self._state.job_error = None
+
+    async def before_write(self, session, *, size: int, timeout: float) -> None:
+        if self._state.printing:
+            self._raise_printer_error()
+
+    @staticmethod
+    def _raise_status_error(signature: tuple[int | None, int | None]) -> None:
+        group, code = signature
+        if group != 0x01:
+            return
+        reason = {
+            0x01: PrinterStatusCode.PAPER_OUT, 0x09: PrinterStatusCode.PAPER_OUT,
+            0x04: PrinterStatusCode.OVERHEATED, 0x08: PrinterStatusCode.LOW_BATTERY,
+        }.get(code, PrinterStatusCode.PRINTER_ERROR)
+        raise PrinterNotReadyError(
+            f"V5X printer error: group=0x{group:02x}, code=0x{code:02x}", reason,
+        )
+
+    def _raise_printer_error(self) -> None:
+        with self._job_lock:
+            signature = self._state.job_error or (self._state.error_group, self._state.error_code)
+        self._raise_status_error(signature)
 
     def debug_snapshot(self) -> dict[str, object]:
         return {
@@ -147,9 +191,11 @@ class V5XRuntimeController(RuntimeController):
         return True
 
     async def _send_split_job(self, session, split, *, timeout: float) -> None:
+        self._raise_printer_error()
         context = self._build_job_context(session, split)
         density_changed = False
         for packet in split.commands:
+            self._raise_printer_error()
             packet, density_updated = self._prepare_command(session, packet, context)
             if packet is None:
                 continue
@@ -169,6 +215,7 @@ class V5XRuntimeController(RuntimeController):
                     # the raster itself has not been written yet.
                     deadline = time.monotonic() + self._START_ACCEPT_TIMEOUT_S
                     while True:
+                        self._raise_printer_error()
                         remaining = deadline - time.monotonic()
                         if remaining <= 0:
                             raise PrinterNotReadyError(
@@ -182,6 +229,7 @@ class V5XRuntimeController(RuntimeController):
                             timeout=min(timeout, remaining),
                             required=True,
                         )
+                        self._raise_printer_error()
                         status = self._extract_status_byte(session, reply or b"")
                         self._state.last_a9_status = status
                         if status != 0x01:
@@ -202,6 +250,7 @@ class V5XRuntimeController(RuntimeController):
                     self._clear_command_ack_state(ack_opcode)
 
         if split.bulk_payload:
+            self._raise_printer_error()
             sent = await session.send_bulk_payload(
                 split.bulk_payload, chunk_cap=384 if context.is_gray else 480, timeout=timeout,
             )
@@ -209,9 +258,11 @@ class V5XRuntimeController(RuntimeController):
                 raise RuntimeError("V5X bulk payload send unavailable")
 
         for packet in split.trailing_commands:
+            self._raise_printer_error()
             sent = await session.send_control_packet(packet, timeout=timeout)
             if not sent:
                 raise RuntimeError("V5X trailing control packet send unavailable")
+        self._raise_printer_error()
 
     def _build_job_context(self, session, split) -> V5XJobContext:
         is_gray = False
@@ -290,7 +341,8 @@ class V5XRuntimeController(RuntimeController):
         # MXW01 streams 0xA1 status frames while printing; treat the job as done
         # when it reports idle (task_state=0) or after a quiet window with no
         # status, then wait a short grace before returning (caller disconnects).
-        # We only listen — polling 0xA3 to elicit status would feed paper.
+        # Listen only; do not introduce additional status-poll transactions here.
+        self._raise_printer_error()
         if not session.can_wait_for_notification():
             return
         session.report_debug("V5X waiting for print completion before disconnect")
@@ -303,11 +355,14 @@ class V5XRuntimeController(RuntimeController):
                 timeout=self._COMPLETION_QUIET_S,
                 required=False,
             )
+            self._raise_printer_error()
             if frame is None:
                 session.report_debug("V5X status quiet; print assumed finished")
                 capped = False
                 break
             raw = prefixed_packet_payload(frame, ProtocolFamily.V5X)
+            if raw is not None and len(raw) >= 8:
+                self._raise_status_error((raw[6], raw[7]))
             if raw and raw[0] == 0x00:
                 session.report_debug("V5X reported idle (task_state=0); print finished")
                 capped = False
@@ -316,6 +371,7 @@ class V5XRuntimeController(RuntimeController):
             session.report_debug("V5X completion wait hit max cap; disconnecting anyway")
         if self._COMPLETION_GRACE_S > 0:
             await asyncio.sleep(self._COMPLETION_GRACE_S)
+        self._raise_printer_error()
 
     def handle_notification(self, session, payload: bytes) -> None:
         if payload in V5X_NOTIFY_PAUSE_PACKETS:
@@ -408,11 +464,20 @@ class V5XRuntimeController(RuntimeController):
 
     async def _send_status_poll(self, session) -> None:
         await asyncio.sleep(0.7)
-        await self._send_command(session, V5X_STATUS_POLL_PACKET)
-        session.report_debug("scheduled status poll: 0xa3")
+        if await self._send_command(session, V5X_STATUS_POLL_PACKET):
+            session.report_debug("scheduled status poll: 0xa3")
 
-    async def _send_command(self, session, packet: bytes) -> None:
-        await session.send_control_packet(packet, timeout=1.0)
+    async def _send_command(self, session, packet: bytes) -> bool:
+        try:
+            return await session.send_control_packet(packet, timeout=1.0)
+        except PrinterNotReadyError:
+            with self._job_lock:
+                if not self._state.printing or self._state.job_error is None:
+                    raise
+            # The active job owns this failure; do not leak a second exception
+            # from an independently scheduled serial/status request.
+            session.report_debug("V5X background control stopped by printer fault")
+            return False
 
     def _cancel_pending_get_serial(self) -> None:
         if self._state.pending_get_serial is None:
@@ -465,8 +530,16 @@ class V5XRuntimeController(RuntimeController):
         self._state.task_state_name = self._task_state_name(raw[0])
         self._state.battery_level = raw[3]
         self._state.temperature_c = raw[4]
-        self._state.error_group = raw[6]
-        self._state.error_code = raw[7]
+        with self._job_lock:
+            self._state.error_group = raw[6]
+            self._state.error_code = raw[7]
+            if self._state.printing and raw[6] == 0x01 and self._state.job_error is None:
+                self._state.job_error = (raw[6], raw[7])
+            failed_job = self._state.printing and self._state.job_error is not None
+        if failed_job:
+            # Wake a paused writer so before_write can abort, not wait for a
+            # buffer-resume notification that a faulted printer may never send.
+            session.set_flow_paused(False)
         now = time.monotonic()
         if self._state.first_status_monotonic is None:
             self._state.first_status_monotonic = now
