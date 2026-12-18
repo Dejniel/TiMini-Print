@@ -21,7 +21,7 @@ _EARLY_RECEIVE_LIMIT = 65536
 def _missing_iobluetooth_message() -> str:
     return (
         "Classic Bluetooth on macOS requires PyObjC IOBluetooth bindings. "
-        "Install with: pip install -r requirements.txt"
+        "Install the checkout with: python -m pip install ."
     )
 
 

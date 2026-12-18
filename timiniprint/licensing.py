@@ -1,15 +1,18 @@
 from __future__ import annotations
 
-import re
 import hashlib
+import re
 from collections import deque
 from importlib import metadata
 from pathlib import Path
-from typing import List, Tuple
+from typing import Iterable, List, Tuple
 
 
-_REPOSITORY = Path(__file__).resolve().parents[1]
-_BUNDLED_LICENSES = Path(__file__).resolve().parent / "data" / "THIRD_PARTY_LICENSES.txt"
+_PACKAGE = Path(__file__).resolve().parent
+_PROJECT_FILES_ROOT = _PACKAGE / "data" / "project"
+if not _PROJECT_FILES_ROOT.is_dir():
+    _PROJECT_FILES_ROOT = _PACKAGE.parent
+_BUNDLED_LICENSES = _PACKAGE / "data" / "THIRD_PARTY_LICENSES.txt"
 _PROJECT_FILES = ("NOTICE", "LICENSE", "THIRD_PARTY_NOTICES.md")
 _LICENSE_PREFIXES = ("license", "copying", "notice", "copyright")
 _LICENSE_SUFFIXES = (".txt", ".md", ".rst", ".html", ".lesser", ".lib")
@@ -59,10 +62,15 @@ def build_license_text(
     Normal application calls remain offline. The explicit build tool enables
     ``download_missing`` to retrieve missing texts from official release tags.
     """
-    distributions = _resolve_runtime_distributions(
-        _REPOSITORY / "requirements.txt",
-        strict=strict,
-    )
+    metadata_warning = ""
+    try:
+        requirements = metadata.requires("timini-print") or ()
+    except metadata.PackageNotFoundError:
+        if strict:
+            raise
+        requirements = ()
+        metadata_warning = "Distribution metadata is missing; the dependency manifest is unavailable."
+    distributions = _resolve_runtime_distributions(requirements, strict=strict)
     distributions.extend(
         metadata.distribution(name) for name in additional_distribution_names
     )
@@ -81,7 +89,7 @@ def build_license_text(
             or "see license text below"
         )
         manifest.append(f"{name}=={distribution.version} | {license_name}")
-        files = _distribution_license_files(distribution, _REPOSITORY / "licenses")
+        files = _distribution_license_files(distribution, _PROJECT_FILES_ROOT / "licenses")
         if not files:
             url = _license_source_url(name, distribution.version)
             if download_missing and url is not None:
@@ -118,16 +126,18 @@ def build_license_text(
         "Generated for the dependency set installed on this platform.",
         _section("Installed component manifest", "\n".join(manifest)),
     ]
+    if metadata_warning:
+        sections.insert(2, metadata_warning)
     for filename in _PROJECT_FILES:
         sections.append(
-            _section(filename, (_REPOSITORY / filename).read_text(encoding="utf-8"))
+            _section(filename, (_PROJECT_FILES_ROOT / filename).read_text(encoding="utf-8"))
         )
     sections.extend(license_sections)
     return "\n\n".join(sections).rstrip() + "\n"
 
 
 def _resolve_runtime_distributions(
-    requirements_path: Path,
+    requirements: Iterable[str],
     *,
     strict: bool,
 ) -> List[metadata.Distribution]:
@@ -136,10 +146,7 @@ def _resolve_runtime_distributions(
 
     environment = default_environment()
     queue = deque()
-    for line in requirements_path.read_text(encoding="utf-8").splitlines():
-        value = line.split("#", 1)[0].strip()
-        if not value or value.startswith("-"):
-            continue
+    for value in requirements:
         requirement = Requirement(value)
         if requirement.marker is None or requirement.marker.evaluate(environment):
             queue.append(requirement.name)
@@ -255,14 +262,14 @@ def _license_source_url(name: str, version: str) -> str | None:
         return f"{raw}/pywinrt/python-winsdk/v{tag}/LICENSE"
     if name == "winrt-runtime":
         release = f"runtime/v{tag}" if parsed.major >= 4 else f"v{tag}"
-        if parsed.release[:2] == (2, 2):
+        if parsed.major == 2 and parsed.minor < 3:
             release = tag
         return f"{raw}/pywinrt/pywinrt/wheels/{release}/LICENSE"
     if name.startswith("winrt-windows-"):
         if parsed.epoch:
             release = f"winrt/e{parsed.epoch}v{quote(version.split('!', 1)[1], safe='')}"
         elif parsed.major < 4:
-            release = tag if parsed.release[:2] == (2, 2) else f"v{tag}"
+            release = tag if parsed.major == 2 and parsed.minor < 3 else f"v{tag}"
         else:
             return None
         return f"{raw}/pywinrt/pywinrt/wheels/{release}/LICENSE"
@@ -270,7 +277,7 @@ def _license_source_url(name: str, version: str) -> str | None:
 
 
 def _download_license_text(url: str) -> Tuple[str, str]:
-    from urllib.error import URLError
+    from http.client import HTTPException
     from urllib.request import Request, urlopen
 
     limit = 2 * 1024 * 1024
@@ -283,5 +290,5 @@ def _download_license_text(url: str) -> Tuple[str, str]:
         if not content.strip() or len(content) > limit:
             raise ValueError("empty or oversized license text")
         return content.decode("utf-8-sig"), hashlib.sha256(content).hexdigest()
-    except (OSError, URLError, UnicodeError, ValueError) as exc:
+    except (OSError, HTTPException, ValueError) as exc:
         raise RuntimeError(f"cannot retrieve license text from {url}: {exc}") from exc

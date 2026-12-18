@@ -1,0 +1,40 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "timini-print"
+dynamic = ["version"]
+description = "Bluetooth printing for TiMini-compatible thermal printers"
+readme = "README.md"
+license = "Apache-2.0"
+requires-python = ">=3.9"
+dependencies = [
+    "Pillow>=9.0",
+    "pypdfium2>=4.0",
+    "bleak>=0.22",
+    "crc8>=0.2.0",
+    "pyserial>=3.5",
+    "platformdirs>=4.0",
+    "packaging>=21.0",
+    "pyobjc-framework-IOBluetooth>=10.0; sys_platform == 'darwin'",
+    "winsdk>=1.0.0b10; sys_platform == 'win32'",
+]
+
+[project.scripts]
+timini-print = "timiniprint.app.cli:main"
+
+[project.gui-scripts]
+timini-print-gui = "timiniprint.app.gui:main"
+
+[tool.hatch.version]
+path = "timiniprint/__init__.py"
+
+[tool.hatch.build.targets.wheel]
+packages = ["timiniprint"]
+
+[tool.hatch.build.targets.wheel.force-include]
+"LICENSE" = "timiniprint/data/project/LICENSE"
+"NOTICE" = "timiniprint/data/project/NOTICE"
+"THIRD_PARTY_NOTICES.md" = "timiniprint/data/project/THIRD_PARTY_NOTICES.md"
+"licenses" = "timiniprint/data/project/licenses"

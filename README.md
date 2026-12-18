@@ -28,7 +28,7 @@ I mainly test TiMini Print on Ubuntu-like systems and Android. Windows and macOS
 
 ## Build from source
 - Python 3.9+
-- `pip install -r requirements.txt`
+- From a checkout, run `python -m pip install -e .`
   - Windows + Python 3.13+: installing `winsdk` may require building binaries during download
   - (optional, GUI only) if `tkinter` is missing, install it from your system packages:
   Linux (Ubuntu/Debian): `sudo apt install python3-tk`
@@ -37,6 +37,8 @@ I mainly test TiMini Print on Ubuntu-like systems and Android. Windows and macOS
 # Quick start
 If you use release binaries, run the downloaded executable directly.
 If you build or run from source instead, use `python3 timiniprint_gui.py` or `python3 timiniprint_command_line.py`.
+Installation also provides `timini-print` (CLI) and `timini-print-gui` entry points,
+which work outside the checkout. Tk is still required for the GUI.
 
 ## Graphical user interface
 You can scan, connect or disconnect with one button, choose a file, and print.

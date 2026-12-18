@@ -59,32 +59,34 @@ class LicensingTests(unittest.TestCase):
         self.assertEqual(text.count(official_license), len(names))
 
     def test_source_run_skips_missing_optional_distribution(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            requirements = Path(tmp) / "requirements.txt"
-            requirements.write_text("missing-pdf-renderer>=1\n", encoding="utf-8")
-            with patch.object(
-                licensing.metadata,
-                "distribution",
-                side_effect=licensing.metadata.PackageNotFoundError("missing-pdf-renderer"),
-            ):
-                distributions = licensing._resolve_runtime_distributions(
-                    requirements,
-                    strict=False,
-                )
+        with patch.object(
+            licensing.metadata, "distribution",
+            side_effect=licensing.metadata.PackageNotFoundError("missing-pdf-renderer"),
+        ):
+            distributions = licensing._resolve_runtime_distributions(
+                ["missing-pdf-renderer>=1"], strict=False,
+            )
 
         self.assertEqual(distributions, [])
 
     def test_release_build_rejects_missing_distribution(self) -> None:
-        with tempfile.TemporaryDirectory() as tmp:
-            requirements = Path(tmp) / "requirements.txt"
-            requirements.write_text("missing-runtime>=1\n", encoding="utf-8")
-            with patch.object(
-                licensing.metadata,
-                "distribution",
-                side_effect=licensing.metadata.PackageNotFoundError("missing-runtime"),
-            ):
-                with self.assertRaises(licensing.metadata.PackageNotFoundError):
-                    licensing._resolve_runtime_distributions(requirements, strict=True)
+        with patch.object(
+            licensing.metadata, "distribution",
+            side_effect=licensing.metadata.PackageNotFoundError("missing-runtime"),
+        ):
+            with self.assertRaises(licensing.metadata.PackageNotFoundError):
+                licensing._resolve_runtime_distributions(["missing-runtime>=1"], strict=True)
+
+    def test_missing_own_metadata_is_explicit_and_never_fetches(self) -> None:
+        with patch.object(licensing.metadata, "requires", side_effect=licensing.metadata.PackageNotFoundError), patch.object(
+            licensing, "_download_license_text"
+        ) as fetch:
+            text = licensing.build_license_text(strict=False)
+            with self.assertRaises(licensing.metadata.PackageNotFoundError):
+                licensing.build_license_text()
+        self.assertIn("dependency manifest is unavailable", text)
+        self.assertIn("Apache License", text)
+        fetch.assert_not_called()
 
 
     def test_build_downloads_release_license_once_for_shared_source(self) -> None:

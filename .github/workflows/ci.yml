@@ -57,8 +57,14 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -r requirements.txt pytest
+          python -m pip install . pytest build
 
       - name: Run unit tests
         shell: bash
         run: python -m pytest -q tests
+
+      - name: Build and verify installed wheel
+        shell: bash
+        run: |
+          python -m build --wheel
+          TIMINI_WHEEL_DIR=dist python -m pytest -q tests/test_packaging.py

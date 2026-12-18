@@ -64,7 +64,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -c requirements-release-constraints.txt -r requirements.txt pytest
+          python -m pip install . pytest
 
       - name: Verify desktop runtime bindings
         if: runner.os != 'Linux'
@@ -142,7 +142,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -c requirements-release-constraints.txt -r requirements.txt "pyinstaller>=6.0,<7"
+          python -m pip install . "pyinstaller>=6.0,<7"
 
       - name: Build embedded license text
         shell: bash
@@ -179,6 +179,7 @@ jobs:
             --workpath build/command-line \
             --specpath build/spec \
             --collect-data timiniprint \
+            --copy-metadata timini-print \
             --collect-all bleak \
             --collect-all dbus_fast \
             --collect-all pypdfium2 \
@@ -203,10 +204,17 @@ jobs:
         shell: bash
         env:
           TARGET_PATH: ${{ steps.built.outputs.path }}
+          TIMINIPRINT_NO_UPDATE_CHECK: "1"
         run: |
           "$TARGET_PATH" --help
           "$TARGET_PATH" --licenses > "$RUNNER_TEMP/timini-cli-licenses.txt"
           grep -q "Apache License" "$RUNNER_TEMP/timini-cli-licenses.txt"
+          "$TARGET_PATH" --list-models > "$RUNNER_TEMP/timini-cli-models.txt" 2> "$RUNNER_TEMP/timini-cli-diagnostics.txt"
+          test -s "$RUNNER_TEMP/timini-cli-models.txt"
+          if grep -qi 'distribution metadata is missing' "$RUNNER_TEMP/timini-cli-diagnostics.txt"; then
+            echo "Frozen package metadata is unavailable" >&2
+            exit 1
+          fi
 
       - name: Verify embedded Linux Python
         if: runner.os == 'Linux'
@@ -275,7 +283,7 @@ jobs:
         shell: bash
         run: |
           python -m pip install --upgrade pip
-          python -m pip install -c requirements-release-constraints.txt -r requirements.txt "pyinstaller>=6.0,<7"
+          python -m pip install . "pyinstaller>=6.0,<7"
 
       - name: Build embedded license text
         shell: bash
@@ -317,6 +325,7 @@ jobs:
             --workpath build/graphical \
             --specpath build/spec \
             --collect-data timiniprint \
+            --copy-metadata timini-print \
             --collect-all bleak \
             --collect-all dbus_fast \
             --collect-all pypdfium2 \

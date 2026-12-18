@@ -120,7 +120,7 @@ class SerialConnection:
         try:
             import serial
         except ImportError as exc:
-            raise RuntimeError("pyserial is required. Install with: pip install -r requirements.txt") from exc
+            raise RuntimeError("pyserial is required. Install the checkout with: python -m pip install .") from exc
         self._port = serial.Serial(self._target.path, self._target.baud_rate,
                                    timeout=_READ_POLL_SEC, write_timeout=_WRITE_TIMEOUT_SEC)
         self._hub = StreamReceiveHub(

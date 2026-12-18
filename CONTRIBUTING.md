@@ -10,7 +10,7 @@ Thanks for helping TiMini-Print support more printers and work better across pla
 - For printer tests, include the model, detected Bluetooth name, transport, relevant profile/runtime settings, and the exact before/after result.
 - Do not assume that one tested model proves the same behavior for a whole printer family.
 
-Install test dependencies with `python -m pip install -r requirements.txt pytest`.
+Install the checkout and test dependencies with `python -m pip install -e . pytest`.
 Run the full suite with `python -m pytest -q tests`, or pass a specific test file
 for a focused check. Pytest runs both the unittest-based and function-based tests.
 
@@ -20,8 +20,13 @@ headers and Tk installed. This preserves the glibc 2.35 baseline without losing
 native RFCOMM support. The compiled interpreter is cached separately for each
 architecture; release tests and CLI/GUI builds use the same setup action.
 Its source version and checksum are pinned in `tools/build_linux_python.sh`.
-Release-only native dependency constraints select versions with verified license texts;
-they do not narrow the source/library ranges in `requirements.txt`.
+Runtime dependencies are declared in `pyproject.toml`; the package version comes
+from `timiniprint/__init__.py`. Release builds install the package and copy its
+distribution metadata into the frozen executable for runtime dependency checks.
+
+CI also builds a wheel, installs it in a clean virtual environment, and checks
+catalog data, license resources, and the CLI outside the checkout. To build the
+wheel locally, install `build` and run `python -m build --wheel`.
 
 ## Rights and source material
 

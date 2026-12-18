@@ -1,15 +1,16 @@
 from __future__ import annotations
 
 import importlib.util
-import sys
-from pathlib import Path
+from importlib import metadata
 from typing import List, Optional
+
+from packaging.requirements import Requirement
+from packaging.utils import canonicalize_name
 
 from ..transport.bluetooth.constants import IS_MACOS, IS_WINDOWS
 from .. import reporting
 
 _WARNED = False
-_REQUIREMENTS_PATH = Path(__file__).resolve().parents[2] / "requirements.txt"
 
 
 def emit_startup_warnings(reporter: Optional[reporting.Reporter] = None) -> None:
@@ -29,12 +30,18 @@ def emit_startup_warnings(reporter: Optional[reporting.Reporter] = None) -> None
 
 def collect_dependency_warnings() -> List[str]:
     try:
-        lines = _REQUIREMENTS_PATH.read_text(encoding="utf-8").splitlines()
-        requirements = [l.split(";", 1)[0].split("#", 1)[0].split("[", 1)[0].strip().split("=", 1)[0].split(">", 1)[0].split("<", 1)[0].lower() for l in (line.strip() for line in lines) if l and not l.startswith(("#", "-")) and ("sys_platform" not in l or ("==" in l and sys.platform == l.split("==", 1)[1].split()[0].strip("'\"")) or ("!=" in l and sys.platform != l.split("!=", 1)[1].split()[0].strip("'\"")))]
-    except OSError:
-        requirements = []
+        requirements = metadata.requires("timini-print") or ()
+    except metadata.PackageNotFoundError:
+        return [
+            "TiMini Print distribution metadata is missing. "
+            "Install the checkout with: python -m pip install -e ."
+        ]
     warnings: List[str] = []
-    for requirement in requirements:
+    for line in requirements:
+        parsed = Requirement(line)
+        if parsed.marker is not None and not parsed.marker.evaluate():
+            continue
+        requirement = canonicalize_name(parsed.name)
         if requirement == "pillow":
             if not _has_module("PIL"):
                 warnings.append("Missing Pillow (PIL). Image/text rendering will not work, and PDF raster output will fail.")
