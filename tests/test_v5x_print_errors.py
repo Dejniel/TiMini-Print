@@ -128,15 +128,19 @@ class V5XPrintErrorTests(unittest.IsolatedAsyncioTestCase):
             with self.assertRaises(PrinterNotReadyError):
                 await _print(controller, connection)
 
-    async def test_metadata_outside_job_does_not_raise_and_recovery_allows_next_job(self):
+    async def test_metadata_fault_does_not_permanently_block_an_explicit_new_job(self):
         controller = _controller()
         connection = _Connection(controller)
         connection.emit_error()
+        await _print(controller, connection)
+        self.assertTrue(any(kind == "bulk" for kind, _ in connection.events))
+        # A freshly reported identical fault belongs to this new job, even
+        # when the diagnostic warning for that signature was already emitted.
+        connection.events.clear()
+        connection.stage = "start"
         with self.assertRaises(PrinterNotReadyError):
             await _print(controller, connection)
-        self.assertEqual(connection.events, [])
-        controller.handle_notification(connection, _status(group=0, code=0))
-        await _print(controller, connection)
+        self.assertFalse(any(kind == "bulk" for kind, _ in connection.events))
 
     async def test_error_is_scoped_to_job_but_current_device_condition_remains(self):
         controller = _controller()

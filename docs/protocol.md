@@ -490,8 +490,10 @@ limit is unavailable, the fallback is the negotiated ATT MTU minus 8 bytes
 V5X A1 fault statuses fail an active print with `PrinterNotReadyError`, even
 when the task simultaneously reports idle or completion waiting is disabled.
 The first fault remains attached to that job; a later normal status does not
-turn a partial print into success. After the fault clears, a new job may run,
-but the failed job is never replayed automatically. Completion remains passive;
+turn a partial print into success. A caller may explicitly start a new job,
+which requires fresh A9 acceptance; cached A1 from a previous attempt is not
+a permanent retry barrier. The failed job is never replayed automatically.
+Completion remains passive;
 the literal A3 status query sent after B2 is a separate exchange.
 
 ## Available Print Controls

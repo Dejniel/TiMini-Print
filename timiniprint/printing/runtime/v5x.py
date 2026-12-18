@@ -86,7 +86,8 @@ class V5XRuntimeController(RuntimeController):
     @asynccontextmanager
     async def job_scope(self, session, job, *, timeout: float):
         with self._job_lock:
-            self._raise_printer_error()
+            # A caller's new job must obtain fresh A9 acceptance. Cached A1
+            # from an earlier failed job is not a permanent retry barrier.
             self._state.job_error = None
             self._state.printing = True
         try:
@@ -119,7 +120,10 @@ class V5XRuntimeController(RuntimeController):
 
     def _raise_printer_error(self) -> None:
         with self._job_lock:
-            signature = self._state.job_error or (self._state.error_group, self._state.error_code)
+            signature = (self._state.job_error if self._state.printing
+                         else (self._state.error_group, self._state.error_code))
+        if signature is None:
+            return
         self._raise_status_error(signature)
 
     def debug_snapshot(self) -> dict[str, object]:
