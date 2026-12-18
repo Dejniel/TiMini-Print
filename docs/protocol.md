@@ -231,6 +231,16 @@ includes it according to the profile preference; the target's `ble_endpoint`,
 The anonymous endpoint also remains independently selectable as a raw target.
 Printer config serialization preserves this distinction.
 
+Pairing state belongs to an endpoint, not the grouped printer. An unpaired
+Classic endpoint must not force pairing of a BLE sibling with unknown state.
+Each connection-plan attempt carries its own `pairing_hint`; the plan-level
+value is only an aggregate summary, not a hint to forward to every attempt.
+The built-in backend derives the default from the attempted endpoint, after
+any endpoint refresh: `paired=False` requests pairing, while `True` or `None`
+does not force it. Low-level callers may explicitly supply a boolean hint to
+override that choice. A false hint does not prohibit pairing initiated by the
+platform for connection security. Endpoint order and fallback are unchanged.
+
 ### Prepared sessions and low-level integration
 
 `connect_printer(...)` returns only after identification and preparation have

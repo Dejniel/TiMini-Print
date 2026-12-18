@@ -10,7 +10,7 @@ from .device import BluetoothEndpoint, BluetoothTarget, PrinterDevice
 
 @dataclass(frozen=True)
 class BluetoothConnectionAttempt:
-    """One planned Bluetooth connection attempt with backend-neutral metadata."""
+    """One endpoint and its own pairing hint; unknown pairing does not force it."""
 
     endpoint: BluetoothEndpoint
     pairing_hint: bool
@@ -28,7 +28,11 @@ class BluetoothConnectionAttempt:
 
 @dataclass(frozen=True)
 class BluetoothConnectionPlan:
-    """Ordered connection attempts for one resolved Bluetooth printer."""
+    """Ordered endpoint attempts for one resolved Bluetooth printer.
+
+    ``pairing_hint`` summarizes whether any attempt requests pairing. It must
+    not be broadcast to every endpoint; use each attempt's own hint instead.
+    """
 
     device: PrinterDevice
     attempts: tuple[BluetoothConnectionAttempt, ...]
@@ -86,11 +90,10 @@ def bluetooth_connection_plan(device: PrinterDevice) -> BluetoothConnectionPlan:
     if target.ble_candidate is not None:
         endpoints = ((*endpoints, target.ble_candidate) if device.profile.use_spp
                      else (target.ble_candidate, *endpoints))
-    pairing_hint = target.paired is False
     attempts = tuple(
         BluetoothConnectionAttempt(
             endpoint=endpoint,
-            pairing_hint=pairing_hint,
+            pairing_hint=endpoint.paired is False,
             index=index,
             total=len(endpoints),
         )
@@ -99,7 +102,7 @@ def bluetooth_connection_plan(device: PrinterDevice) -> BluetoothConnectionPlan:
     return BluetoothConnectionPlan(
         device=device,
         attempts=attempts,
-        pairing_hint=pairing_hint,
+        pairing_hint=any(attempt.pairing_hint for attempt in attempts),
     )
 
 

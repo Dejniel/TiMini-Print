@@ -183,10 +183,7 @@ class BleakBluetoothConnector:
             for attempt in plan.attempts
         ]
         backend = SppBackend(reporter=self._reporter)
-        await backend.connect_attempts(
-            attempts,
-            pairing_hint=plan.pairing_hint,
-        )
+        await backend.connect_attempts(attempts)
         return BleakBluetoothConnection(backend, device, self._reporter)
 
     @staticmethod

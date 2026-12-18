@@ -84,6 +84,13 @@ class SppBackend:
         attempts: List[DeviceInfo],
         pairing_hint: Optional[bool] = None,
     ) -> None:
+        """Try endpoints in order, deriving pairing from each endpoint's state.
+
+        ``pairing_hint=None`` requests pairing only for an endpoint explicitly
+        marked unpaired. A supplied bool overrides that automatic decision for
+        all attempts. False does not forbid security pairing by the platform;
+        it only avoids requesting explicit pairing through the adapter hint.
+        """
         self._connect_cancelled.clear()
         try:
             await run_blocking(self._connect_attempts_blocking, attempts, pairing_hint,
@@ -325,7 +332,9 @@ class SppBackend:
                 ),
             )
             try:
-                self._connect_with_device(candidate, pairing_hint)
+                self._connect_with_device(
+                    candidate, candidate.paired is False if pairing_hint is None else pairing_hint,
+                )
                 self._reporter.debug(
                     short="Bluetooth",
                     detail=(
