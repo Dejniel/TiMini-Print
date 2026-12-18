@@ -1,6 +1,7 @@
 from __future__ import annotations
 
 import re
+import hashlib
 from collections import deque
 from importlib import metadata
 from pathlib import Path
@@ -34,12 +35,14 @@ def write_license_text(
     *,
     additional_distribution_names: Tuple[str, ...] = (),
     strict: bool = True,
+    download_missing: bool = False,
 ) -> None:
     output.parent.mkdir(parents=True, exist_ok=True)
     output.write_text(
         build_license_text(
             additional_distribution_names=additional_distribution_names,
             strict=strict,
+            download_missing=download_missing,
         ),
         encoding="utf-8",
     )
@@ -49,7 +52,13 @@ def build_license_text(
     *,
     additional_distribution_names: Tuple[str, ...] = (),
     strict: bool = True,
+    download_missing: bool = False,
 ) -> str:
+    """Collect installed license texts; allow remote fallbacks only for builds.
+
+    Normal application calls remain offline. The explicit build tool enables
+    ``download_missing`` to retrieve missing texts from official release tags.
+    """
     distributions = _resolve_runtime_distributions(
         _REPOSITORY / "requirements.txt",
         strict=strict,
@@ -60,6 +69,7 @@ def build_license_text(
 
     manifest: List[str] = []
     license_sections: List[str] = []
+    downloaded = {}
     for distribution in sorted(
         distributions,
         key=lambda item: _canonicalize_name(item.metadata["Name"]),
@@ -73,7 +83,19 @@ def build_license_text(
         manifest.append(f"{name}=={distribution.version} | {license_name}")
         files = _distribution_license_files(distribution, _REPOSITORY / "licenses")
         if not files:
+            url = _license_source_url(name, distribution.version)
+            if download_missing and url is not None:
+                if url not in downloaded:
+                    downloaded[url] = _download_license_text(url)
+                text, digest = downloaded[url]
+                license_sections.append(_section(
+                    f"{name} {distribution.version} — {url}",
+                    f"Source SHA-256: {digest}\n\n{text}",
+                ))
+                continue
             message = f"no license files found for {name} {distribution.version}"
+            if url is not None:
+                message += f"; official license source: {url}"
             if strict:
                 raise RuntimeError(message)
             license_sections.append(
@@ -212,3 +234,54 @@ def _static_license_directory(
 def _section(title: str, text: str) -> str:
     separator = "=" * 78
     return f"{separator}\n{title}\n{separator}\n{text.rstrip()}"
+
+
+def _license_source_url(name: str, version: str) -> str | None:
+    from packaging.version import InvalidVersion, Version
+    from urllib.parse import quote
+
+    try:
+        parsed = Version(version)
+    except InvalidVersion:
+        return None
+    name = _canonicalize_name(name)
+    tag = quote(version, safe="")
+    raw = "https://raw.githubusercontent.com"
+    if name == "pyobjc-core" or name.startswith("pyobjc-framework-"):
+        return f"{raw}/ronaldoussoren/pyobjc/v{tag}/pyobjc-core/License.txt"
+    if name == "pyserial":
+        return f"{raw}/pyserial/pyserial/v{tag}/LICENSE.txt"
+    if name == "winsdk":
+        return f"{raw}/pywinrt/python-winsdk/v{tag}/LICENSE"
+    if name == "winrt-runtime":
+        release = f"runtime/v{tag}" if parsed.major >= 4 else f"v{tag}"
+        if parsed.release[:2] == (2, 2):
+            release = tag
+        return f"{raw}/pywinrt/pywinrt/wheels/{release}/LICENSE"
+    if name.startswith("winrt-windows-"):
+        if parsed.epoch:
+            release = f"winrt/e{parsed.epoch}v{quote(version.split('!', 1)[1], safe='')}"
+        elif parsed.major < 4:
+            release = tag if parsed.release[:2] == (2, 2) else f"v{tag}"
+        else:
+            return None
+        return f"{raw}/pywinrt/pywinrt/wheels/{release}/LICENSE"
+    return None
+
+
+def _download_license_text(url: str) -> Tuple[str, str]:
+    from urllib.error import URLError
+    from urllib.request import Request, urlopen
+
+    limit = 2 * 1024 * 1024
+    try:
+        request = Request(url, headers={"User-Agent": "TiMini-Print-license-build"})
+        with urlopen(request, timeout=15) as response:
+            if response.headers.get_content_type() == "text/html":
+                raise ValueError("received an HTML page instead of license text")
+            content = response.read(limit + 1)
+        if not content.strip() or len(content) > limit:
+            raise ValueError("empty or oversized license text")
+        return content.decode("utf-8-sig"), hashlib.sha256(content).hexdigest()
+    except (OSError, URLError, UnicodeError, ValueError) as exc:
+        raise RuntimeError(f"cannot retrieve license text from {url}: {exc}") from exc

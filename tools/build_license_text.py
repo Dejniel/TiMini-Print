@@ -21,6 +21,7 @@ def main() -> int:
     write_license_text(
         args.output,
         additional_distribution_names=("PyInstaller",),
+        download_missing=True,
     )
     return 0
 

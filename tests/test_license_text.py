@@ -5,7 +5,7 @@ from pathlib import Path
 
 from packaging.requirements import Requirement
 
-from timiniprint.licensing import _is_license_file, _static_license_directory
+from timiniprint.licensing import _is_license_file, _license_source_url, _static_license_directory
 
 
 class LicenseTextTests(unittest.TestCase):
@@ -65,6 +65,26 @@ class LicenseTextTests(unittest.TestCase):
             directory = _static_license_directory(repository / "licenses", requirement.name, specifiers[0].version)
             self.assertIsNotNone(directory, requirement.name)
             self.assertTrue((directory / "LICENSE.txt").is_file())
+
+
+    def test_remote_fallbacks_follow_official_release_tags(self) -> None:
+        cases = (
+            ("pyobjc-core", "13.1", "ronaldoussoren/pyobjc/v13.1/pyobjc-core/License.txt"),
+            ("pyobjc-framework-IOBluetooth", "13.1", "ronaldoussoren/pyobjc/v13.1/pyobjc-core/License.txt"),
+            ("pyserial", "3.5", "pyserial/pyserial/v3.5/LICENSE.txt"),
+            ("winsdk", "1.0.0b10", "pywinrt/python-winsdk/v1.0.0b10/LICENSE"),
+            ("winrt-runtime", "2.2.0", "pywinrt/pywinrt/wheels/2.2.0/LICENSE"),
+            ("winrt-runtime", "3.2.1", "pywinrt/pywinrt/wheels/v3.2.1/LICENSE"),
+            ("winrt-runtime", "4.2.1", "pywinrt/pywinrt/wheels/runtime/v4.2.1/LICENSE"),
+            ("winrt-Windows.Foundation", "3.2.1", "pywinrt/pywinrt/wheels/v3.2.1/LICENSE"),
+            ("winrt-Windows.Foundation", "4!10.0.28000.3231", "pywinrt/pywinrt/wheels/winrt/e4v10.0.28000.3231/LICENSE"),
+        )
+        for name, version, path in cases:
+            with self.subTest(name=name, version=version):
+                self.assertEqual(_license_source_url(name, version), f"https://raw.githubusercontent.com/{path}")
+        self.assertIsNone(_license_source_url("unknown", "1.0"))
+        self.assertIsNone(_license_source_url("pyobjc-core", "main/../x"))
+        self.assertIsNone(_license_source_url("winrt-Windows.Foundation", "4.0"))
 
 
 if __name__ == "__main__":
