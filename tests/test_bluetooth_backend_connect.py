@@ -137,13 +137,15 @@ class _BulkSocket(_Socket):
         super().__init__(fail=False)
         self.can_send_bulk = can_send_bulk
         self.bulk_timeouts = []
+        self.bulk_caps = []
 
     def can_send_bulk_payload(self):
         return self.can_send_bulk
 
-    def send_bulk_payload(self, data, *, timeout=1.0):
+    def send_bulk_payload(self, data, *, chunk_cap=None, timeout=1.0):
         self.sent.append(bytes(data))
         self.bulk_timeouts.append(timeout)
+        self.bulk_caps.append(chunk_cap)
         return True
 
 
@@ -877,6 +879,11 @@ class BluetoothBackendConnectTests(unittest.TestCase):
         self.assertTrue(backend._send_bulk_payload_blocking(b"BULK", 0.25))
         self.assertEqual(sock.sent, [b"BULK"])
         self.assertEqual(sock.bulk_timeouts, [0.25])
+        self.assertEqual(sock.bulk_caps, [None])
+        self.assertTrue(asyncio.run(backend.send_bulk_payload(b"GRAY", chunk_cap=384, timeout=0.5)))
+        self.assertEqual(sock.sent, [b"BULK", b"GRAY"])
+        self.assertEqual(sock.bulk_caps, [None, 384])
+        self.assertEqual(sock.bulk_timeouts, [0.25, 0.5])
 
         backend._sock = _BulkSocket(can_send_bulk=False)
         self.assertFalse(backend.can_send_bulk_payload())

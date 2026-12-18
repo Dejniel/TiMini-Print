@@ -202,7 +202,9 @@ class V5XRuntimeController(RuntimeController):
                     self._clear_command_ack_state(ack_opcode)
 
         if split.bulk_payload:
-            sent = await session.send_bulk_payload(split.bulk_payload, timeout=timeout)
+            sent = await session.send_bulk_payload(
+                split.bulk_payload, chunk_cap=384 if context.is_gray else 480, timeout=timeout,
+            )
             if not sent:
                 raise RuntimeError("V5X bulk payload send unavailable")
 

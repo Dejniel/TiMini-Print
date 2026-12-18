@@ -181,11 +181,12 @@ class BluetoothAdapterFallbackTests(unittest.TestCase):
 
         try:
             self.assertTrue(socket.can_send_bulk_payload())
-            self.assertTrue(socket.send_bulk_payload(b"bulk", timeout=0.25))
+            self.assertTrue(socket.send_bulk_payload(b"bulk", chunk_cap=384, timeout=0.25))
             socket._transport.send_bulk_payload.assert_awaited_once_with(
                 client,
                 b"bulk",
                 mtu_size=244,
+                chunk_cap=384,
                 timeout=0.25,
             )
         finally:

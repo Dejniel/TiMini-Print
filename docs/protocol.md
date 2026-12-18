@@ -480,6 +480,13 @@ grayscale on tag media. Plain grayscale keeps mode `02`, and monochrome tags
 keep mode `01`. Select media through the existing paper presets; this variant
 does not change pixel packing or add a separate UI image mode.
 
+V5X BLE raster writes use a ceiling of 480 bytes for monochrome and 384 bytes
+for grayscale (including gray-label mode), with 30 ms pacing and buffer
+pause/resume handling. The runtime selects the ceiling for each page; the
+transport clamps it to the bulk writer's reported payload limit. If that
+limit is unavailable, the fallback is the negotiated ATT MTU minus 8 bytes
+(the usable ATT payload minus 5). Other families retain their own limits.
+
 ## Available Print Controls
 
 Connect first, then query the resolved device and live capabilities. Do not

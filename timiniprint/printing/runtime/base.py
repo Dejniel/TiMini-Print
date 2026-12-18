@@ -96,7 +96,14 @@ class RuntimeSessionApi(Protocol):
 
     async def send_standard_payload(self, data: bytes) -> None: ...
 
-    async def send_bulk_payload(self, data: bytes, *, timeout: float = 1.0) -> bool: ...
+    async def send_bulk_payload(
+        self, data: bytes, *, chunk_cap: int | None = None, timeout: float = 1.0,
+    ) -> bool:
+        """Send bulk data with an optional per-transfer ceiling in bytes.
+
+        The transport also enforces its profile and actual writer limits.
+        """
+        ...
 
 
 class RuntimeController:

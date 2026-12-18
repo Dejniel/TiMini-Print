@@ -183,11 +183,14 @@ class SppBackend:
             timeout,
         )
 
-    async def send_bulk_payload(self, data: bytes, *, timeout: float = 1.0) -> bool:
+    async def send_bulk_payload(
+        self, data: bytes, *, chunk_cap: int | None = None, timeout: float = 1.0,
+    ) -> bool:
         return await run_blocking(
             self._send_bulk_payload_blocking,
             data,
             timeout,
+            chunk_cap,
         )
 
     async def query_control_packet(
@@ -594,14 +597,16 @@ class SppBackend:
         finally:
             self._lock.release()
 
-    def _send_bulk_payload_blocking(self, data: bytes, timeout: float) -> bool:
+    def _send_bulk_payload_blocking(
+        self, data: bytes, timeout: float, chunk_cap: int | None = None,
+    ) -> bool:
         if not self._sock or not self._connected or self._transport != DeviceTransport.BLE:
             return False
         send_bulk_payload = getattr(self._sock, "send_bulk_payload", None)
         if not callable(send_bulk_payload):
             return False
         with self._lock:
-            return bool(send_bulk_payload(data, timeout=timeout))
+            return bool(send_bulk_payload(data, chunk_cap=chunk_cap, timeout=timeout))
 
     def _query_control_packet_blocking(
         self,

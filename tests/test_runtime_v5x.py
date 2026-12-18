@@ -40,6 +40,7 @@ class _Session:
         self.auto_ready = auto_ready
         self.start_reply = start_reply
         self.events: list[tuple[str, bytes]] = []
+        self.bulk_caps: list[int | None] = []
         self.debug: list[str] = []
         self.last_reply: bytes | None = None
 
@@ -96,8 +97,9 @@ class _Session:
             self.controller.handle_notification(self, self.start_reply)
         return True
 
-    async def send_bulk_payload(self, data: bytes, *, timeout: float = 1.0) -> bool:
+    async def send_bulk_payload(self, data: bytes, *, chunk_cap=None, timeout: float = 1.0) -> bool:
         _ = timeout
+        self.bulk_caps.append(chunk_cap)
         self.events.append(("bulk", bytes(data)))
         return True
 
@@ -210,6 +212,17 @@ class V5XRuntimeConstructionTests(unittest.TestCase):
 
 
 class V5XRuntimeControllerTests(unittest.IsolatedAsyncioTestCase):
+    async def test_bulk_chunk_cap_follows_each_page_mode_on_the_same_connection(self) -> None:
+        controller = V5XRuntimeController()
+        session = _Session(controller)
+        steps = tuple(ProtocolStep.send(
+            "page", bytes.fromhex("2221a9000400010030") + bytes([mode, 0, 0])
+            + b"\xaa" * 1000 + V5X_FINALIZE_PACKET,
+        ) for mode in (0, 2, 1, 3, 0))
+        self.assertTrue(await controller.send_protocol_steps(session, steps, timeout=0.2))
+        self.assertEqual(session.bulk_caps, [480, 384, 480, 384, 480])
+        self.assertEqual([data for kind, data in session.events if kind == "bulk"], [b"\xaa" * 1000] * 5)
+
     async def test_gray_label_uses_the_same_gray_temperature_policy_as_plain_paper(self) -> None:
         device = PrinterCatalog.load().detect_device("BH03")
         raster = RasterSet.from_single(RasterBuffer([15] * 384, 384, PixelFormat.GRAY4))

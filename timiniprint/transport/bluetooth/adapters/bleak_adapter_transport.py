@@ -514,6 +514,7 @@ class _BleakTransportSession:
         bulk_write: BleBulkWriteProfile,
         mtu_size: int,
         timeout: float,
+        chunk_cap: int | None,
     ) -> None:
         bulk_response = self._resolve_response_mode(
             self.bindings.bulk_write_char,
@@ -525,8 +526,11 @@ class _BleakTransportSession:
             mtu_size,
             response=bulk_response,
             reserve=self._transport_profile.write_without_response_payload_reserve,
+            fallback_reserve=bulk_write.fallback_payload_reserve,
         )
         bulk_chunk_size = min(bulk_mtu_payload, bulk_write.chunk_cap)
+        if chunk_cap is not None:
+            bulk_chunk_size = min(bulk_chunk_size, chunk_cap)
         bulk_chunk_count = (
             (len(data) + bulk_chunk_size - 1) // bulk_chunk_size
             if bulk_chunk_size
@@ -542,6 +546,7 @@ class _BleakTransportSession:
             reserve=self._transport_profile.write_without_response_payload_reserve,
             delay_ms=bulk_write.write_delay_ms,
             flow_control=bulk_write.flow_controlled,
+            fallback_reserve=bulk_write.fallback_payload_reserve,
         )
         counters_before = self._write_counters()
         started = time.monotonic()
@@ -737,10 +742,11 @@ class _BleakTransportSession:
         *,
         response: bool,
         reserve: int = 0,
+        fallback_reserve: int = 0,
     ) -> int:
         if response:
             return fallback
-        payload = fallback
+        payload = fallback - fallback_reserve
         try:
             max_without_response = getattr(
                 characteristic,
@@ -919,7 +925,13 @@ class _BleakTransportSession:
         *,
         mtu_size: int,
         timeout: float = 1.0,
+        chunk_cap: int | None = None,
     ) -> bool:
+        """Send bulk data, bounded by the writer, profile and optional byte cap."""
+        if chunk_cap is not None and (
+            isinstance(chunk_cap, bool) or not isinstance(chunk_cap, int) or chunk_cap <= 0
+        ):
+            raise ValueError("bulk chunk_cap must be a positive integer")
         self._client = client
         bulk_write = self._transport_profile.bulk_write
         if not self.can_send_bulk_payload() or bulk_write is None:
@@ -930,6 +942,7 @@ class _BleakTransportSession:
             bulk_write=bulk_write,
             mtu_size=mtu_size,
             timeout=timeout,
+            chunk_cap=chunk_cap,
         )
         return True
 

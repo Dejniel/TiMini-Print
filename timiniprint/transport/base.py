@@ -160,7 +160,11 @@ class RuntimeProbeConnection(ControlConnection, PrinterConnection, Protocol):
         required: bool = True,
     ) -> bytes | None: ...
 
-    async def send_bulk_payload(self, data: bytes, *, timeout: float = 1.0) -> bool: ...
+    async def send_bulk_payload(
+        self, data: bytes, *, chunk_cap: int | None = None, timeout: float = 1.0,
+    ) -> bool:
+        """Send bulk data; chunk_cap only lowers the transport's byte ceiling."""
+        ...
 
 
 class PrinterConnector(Protocol):

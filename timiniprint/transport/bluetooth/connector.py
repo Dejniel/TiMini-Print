@@ -80,8 +80,10 @@ class BleakBluetoothConnection:
     async def send_control_packet(self, packet: bytes, *, timeout: float = 1.0) -> bool:
         return await self._backend.send_control_packet(packet, timeout=timeout)
 
-    async def send_bulk_payload(self, data: bytes, *, timeout: float = 1.0) -> bool:
-        return await self._backend.send_bulk_payload(data, timeout=timeout)
+    async def send_bulk_payload(
+        self, data: bytes, *, chunk_cap: int | None = None, timeout: float = 1.0,
+    ) -> bool:
+        return await self._backend.send_bulk_payload(data, chunk_cap=chunk_cap, timeout=timeout)
 
     async def query_control_packet(
         self,

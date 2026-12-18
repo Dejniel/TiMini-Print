@@ -194,8 +194,10 @@ class RuntimeConnectionSession:
             raise RuntimeError("Connection does not support runtime standard payload sends")
         await send_standard_payload(data)
 
-    async def send_bulk_payload(self, data: bytes, *, timeout: float = 1.0) -> bool:
+    async def send_bulk_payload(
+        self, data: bytes, *, chunk_cap: int | None = None, timeout: float = 1.0,
+    ) -> bool:
         send_bulk_payload = getattr(self._connection, "send_bulk_payload", None)
         if not callable(send_bulk_payload):
             return False
-        return await send_bulk_payload(data, timeout=timeout)
+        return await send_bulk_payload(data, chunk_cap=chunk_cap, timeout=timeout)

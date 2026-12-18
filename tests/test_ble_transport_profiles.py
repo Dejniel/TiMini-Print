@@ -8,6 +8,15 @@ from timiniprint.protocol.family import ProtocolFamily
 
 
 class BleTransportProfileTests(unittest.TestCase):
+    def test_bulk_recipe_limits_are_exclusive_to_v5x(self) -> None:
+        for family in ProtocolFamily:
+            if family is not ProtocolFamily.V5X:
+                with self.subTest(family=family):
+                    self.assertIsNone(get_ble_transport_profile(family).bulk_write)
+        v5g = get_ble_transport_profile(ProtocolFamily.V5G)
+        self.assertEqual(v5g.standard_chunk_cap, 448)
+        self.assertEqual(v5g.write_without_response_payload_reserve, 5)
+
     def test_protocol_behavior_does_not_own_transport_configuration(self) -> None:
         for family in ProtocolFamily:
             with self.subTest(family=family.value):
@@ -79,12 +88,13 @@ class BleTransportProfileTests(unittest.TestCase):
         self.assertIsNotNone(v5x.bulk_write)
         assert v5x.bulk_write is not None
         self.assertEqual(v5x.bulk_write.char_uuid, "0000ae03-0000-1000-8000-00805f9b34fb")
-        self.assertEqual(v5x.bulk_write.chunk_cap, 180)
+        self.assertEqual(v5x.bulk_write.chunk_cap, 480)
+        self.assertEqual(v5x.bulk_write.fallback_payload_reserve, 5)
         self.assertEqual(v5x.bulk_write.write_delay_ms, 30)
         self.assertTrue(v5x.bulk_write.flow_controlled)
         self.assertEqual(v5x.flow_resume_timeout_s, 600.0)
         self.assertFalse(v5x.flow_controlled_standard_write)
-        self.assertEqual(v5x.write_without_response_payload_reserve, 5)
+        self.assertEqual(v5x.write_without_response_payload_reserve, 0)
 
         v5c = get_ble_transport_profile(ProtocolFamily.V5C)
         self.assertTrue(v5c.flow_controlled_standard_write)

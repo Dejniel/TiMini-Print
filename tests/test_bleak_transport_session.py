@@ -267,11 +267,12 @@ class _V5XRuntimeSession:
     def __getattr__(self, name: str):
         return getattr(self._session, name)
 
-    async def send_bulk_payload(self, data: bytes, *, timeout: float = 1.0) -> bool:
+    async def send_bulk_payload(self, data: bytes, *, chunk_cap=None, timeout: float = 1.0) -> bool:
         return await self._session.send_bulk_payload(
             self._client,
             data,
             mtu_size=180,
+            chunk_cap=chunk_cap,
             timeout=timeout,
         )
 
@@ -551,9 +552,10 @@ class BleakTransportSessionTests(unittest.TestCase):
         bulk_write = transport.bulk_write
 
         self.assertIsInstance(bulk_write, BleBulkWriteProfile)
-        self.assertEqual(bulk_write.chunk_cap, 180)
+        self.assertEqual(bulk_write.chunk_cap, 480)
         self.assertEqual(bulk_write.write_delay_ms, 30)
-        self.assertEqual(transport.write_without_response_payload_reserve, 5)
+        self.assertEqual(bulk_write.fallback_payload_reserve, 5)
+        self.assertEqual(transport.write_without_response_payload_reserve, 0)
 
     def test_v5x_missing_optional_connect_info_does_not_fail(self) -> None:
         reporter, _ = build_capture_reporter()
@@ -1325,7 +1327,7 @@ class BleakTransportSessionTests(unittest.TestCase):
 
         self.assertEqual([len(call[1]) for call in client.calls], [8, 4])
 
-    def test_bulk_send_keeps_twenty_byte_fallback_without_reported_mtu(self) -> None:
+    def test_bulk_send_keeps_v5x_fallback_reserve_without_reported_mtu(self) -> None:
         reporter, _ = build_capture_reporter()
         resolver = _BleWriteEndpointResolver(reporter=reporter)
         base_transport = get_ble_transport_profile(ProtocolFamily.V5X)
@@ -1334,7 +1336,6 @@ class BleakTransportSessionTests(unittest.TestCase):
             base_transport,
             standard_write_delay_ms=0,
             bulk_write=replace(base_transport.bulk_write, write_delay_ms=0, chunk_cap=180),
-            write_without_response_payload_reserve=5,
         )
         session = _BleakTransportSession(transport, resolver, reporter)
         client = _Client([])
@@ -1354,6 +1355,51 @@ class BleakTransportSessionTests(unittest.TestCase):
         asyncio.run(run())
 
         self.assertEqual([len(call[1]) for call in client.calls], [15, 15, 15])
+
+    def test_v5x_bulk_caps_respect_native_and_fallback_payload_limits(self) -> None:
+        for requested in (None, 384, 480, 512):
+            for native, fallback, available in (
+                (500, 20, 500), (244, 500, 244), (20, 500, 20),
+                (None, 500, 495), (None, 244, 239), (None, 20, 15),
+                (0, 244, 239),
+            ):
+                with self.subTest(requested=requested, native=native, fallback=fallback):
+                    session, client = self._make_session(ProtocolFamily.V5X)
+                    session._transport_profile = replace(
+                        session._transport_profile,
+                        bulk_write=replace(session._transport_profile.bulk_write, write_delay_ms=0),
+                    )
+                    bulk = _Char("0000ae03-0000-1000-8000-00805f9b34fb", ["write-without-response"])
+                    bulk.max_write_without_response_size = native
+                    session.bindings.bulk_write_char = bulk
+                    session.bindings.bulk_write_char_uuid = bulk.uuid
+                    payload = bytes(range(256)) * 4
+                    asyncio.run(session.send_bulk_payload(
+                        client, payload, mtu_size=fallback, chunk_cap=requested, timeout=0.2,
+                    ))
+                    cap = min(available, 480, requested or 480)
+                    sizes = [len(call[1]) for call in client.calls]
+                    self.assertEqual(sizes, [min(cap, len(payload) - offset) for offset in range(0, len(payload), cap)])
+                    self.assertEqual(b"".join(call[1] for call in client.calls), payload)
+                    self.assertTrue(all(call[0] == bulk.uuid and call[2] is False for call in client.calls))
+
+    def test_bulk_send_rejects_invalid_per_transfer_cap_before_writing(self) -> None:
+        session, client = self._make_session(ProtocolFamily.V5X)
+        for cap in (0, -1, True, 2.5):
+            with self.subTest(cap=cap), self.assertRaisesRegex(ValueError, "chunk_cap"):
+                asyncio.run(session.send_bulk_payload(client, b"data", mtu_size=500, chunk_cap=cap))
+        self.assertEqual(client.calls, [])
+
+    def test_bulk_fallback_handles_unavailable_native_size_property(self) -> None:
+        class UnreportedWriter:
+            @property
+            def max_write_without_response_size(self):
+                raise RuntimeError("native size unavailable")
+
+        session, _ = self._make_session(ProtocolFamily.V5X)
+        self.assertEqual(session._effective_mtu_payload(
+            UnreportedWriter(), 244, response=False, fallback_reserve=5,
+        ), 239)
 
     def test_v5x_skips_redundant_density_command_on_same_connection(self) -> None:
         session, client = self._make_session(ProtocolFamily.V5X)

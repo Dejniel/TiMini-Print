@@ -12,6 +12,8 @@ class BleBulkWriteProfile:
     chunk_cap: int = 20
     write_delay_ms: int = 50
     flow_controlled: bool = False
+    # Reserve only when the writer does not report its own WNR payload limit.
+    fallback_payload_reserve: int = 0
 
 
 @dataclass(frozen=True)
@@ -106,11 +108,11 @@ _PROFILES = {
         flow_resume_timeout_s=600.0,
         bulk_write=BleBulkWriteProfile(
             char_uuid="0000ae03-0000-1000-8000-00805f9b34fb",
-            chunk_cap=180,
+            chunk_cap=480,
             write_delay_ms=30,
             flow_controlled=True,
+            fallback_payload_reserve=5,
         ),
-        write_without_response_payload_reserve=5,
     ),
     ProtocolFamily.PHOMEMO_ESC: _PHOMEMO_TRANSPORT_PROFILE,
     ProtocolFamily.NIIMBOT: BleTransportProfile(

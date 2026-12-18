@@ -118,6 +118,7 @@ def report_ble_split_bulk_plan(
     reserve: int,
     delay_ms: int,
     flow_control: bool,
+    fallback_reserve: int = 0,
 ) -> None:
     reporter.debug(
         short="BLE",
@@ -129,6 +130,7 @@ def report_ble_split_bulk_plan(
             chunk=chunk_size,
             chunks=chunk_count,
             reserve=reserve,
+            fallback_reserve=fallback_reserve,
             delay_ms=delay_ms,
             flow_control=flow_control,
         ),
